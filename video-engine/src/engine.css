@@ -2082,6 +2082,73 @@ html.vt-swap::view-transition-new(root) {
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
+/* a clip with the film's stills in it: the stills under a shade, the name over them */
+.tl-tiles {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.tl-tiles > span {
+  flex: none;
+  height: 100%;
+  background-color: var(--bg-subtle);
+  background-position: center;
+  background-size: cover;
+}
+.tl-clip.strip {
+  padding: 0 7px;
+}
+.tl-clip.strip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.1) 75%);
+  pointer-events: none;
+}
+.tl-clip.strip .name,
+.tl-clip.strip .meta {
+  position: relative;
+  z-index: 1;
+  color: #fff;
+}
+.tl-clip.strip .meta {
+  color: rgb(255 255 255 / 0.75);
+}
+.tl-clip.strip[aria-current="true"] {
+  box-shadow: none;
+  outline: 2px solid var(--selection);
+  outline-offset: -2px;
+}
+/* the moment under the pointer, over the timeline */
+.tl-peek {
+  position: fixed;
+  z-index: var(--z-tooltip);
+  display: none;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: #000;
+  box-shadow: var(--shadow-3);
+  pointer-events: none;
+}
+.tl-peek img {
+  display: block;
+  width: 100%;
+}
+.tl-peek span {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
 .tl-head {
   position: absolute;
   top: -2px;

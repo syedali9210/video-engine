@@ -57,6 +57,10 @@ const CX = W / 2
 const CY = H / 2
 const WHITE = "#ffffff"
 const INK = "#111114"
+/** what each ground is filled with under its shapes (a field's and a gradient's are the brand's own) */
+export const GROUND_FILL = { white: WHITE, dark: "#08080a", light: "#f2f2f5", image: "#0b0b0d" } as const
+/** the generator's ink: words and lines on a light ground */
+export const GROUND_INK = INK
 /** a rounded box handed from one scene to the next (world px) */
 export type Shape = { x: number; y: number; w: number; h: number; r: number; fill: string; gl?: number }
 
@@ -104,7 +108,7 @@ export function entryOf(s: FlowScene, v: string): Shape | null {
 export const handsOn = (s: FlowScene, v: string) => s.kind === "prompt" || (s.kind === "brand" && v === "dot") || (s.kind === "app" && v === "icon") || s.kind === "cards" || s.kind === "stack"
 /** whether a scene ends on a line (a dot can grow out of its full stop) */
 const endsOnWords = (s: FlowScene) => s.kind === "words" || s.kind === "end" || s.kind === "brand"
-const groundFill = (g: Ground, field: string) => (g.tone === "white" ? WHITE : g.tone === "dark" ? "#08080a" : g.tone === "light" ? "#f2f2f5" : g.tone === "image" ? "#0b0b0d" : g.tone === "gradient" ? field : field)
+const groundFill = (g: Ground, field: string) => (g.tone === "white" || g.tone === "dark" || g.tone === "light" || g.tone === "image" ? GROUND_FILL[g.tone] : field)
 const sameGround = (a: Ground, b: Ground) => JSON.stringify(a) === JSON.stringify(b)
 
 /* ---------------- the choices ---------------- */

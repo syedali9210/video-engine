@@ -3,6 +3,8 @@
 // ffmpeg (H.264 MP4, or ProRes 4444 with alpha when the background is transparent). A video is split between up to
 // four Chromes rendering side by side (see `plan`), all feeding one encoder in film order.
 //   POST /__studio/jobs        { config, kind: "png" | "video", width, height, scale, fps } -> { id }
+//                              { config, kind: "strip", times, width, height } -> { id }: small stills of the film at
+//                              those moments (the timeline's thumbnails), GET /__studio/jobs/:id/frame/:n each
 //   GET  /__studio/jobs/:id    -> { state, frame, total, error? }
 //   GET  /__studio/jobs/:id/file
 //   POST /__studio/media       (a dropped background image or video) -> { url }
@@ -19,7 +21,7 @@ import { plan, type Part } from "./plan"
 import { technical, type Gate } from "./gates"
 import { addSound } from "./sound"
 
-type Kind = "png" | "video"
+type Kind = "png" | "video" | "strip"
 type Job = {
   id: string
   kind: Kind
@@ -38,6 +40,8 @@ type Job = {
   stop?: () => void
   /** its best stills for a thumbnail, once asked for */
   thumbs?: { t: number; file: string }[]
+  /** a strip's stills, in the order of its moments */
+  strip?: string[]
 }
 
 const DIR = join(tmpdir(), "anim-engine-studio")
@@ -183,7 +187,7 @@ export async function devtools(chrome: string, profile: string) {
   return { send, evaluate, close, errors, proc, frames, on }
 }
 
-type Body = { config: { transparent: boolean; start?: number; duration: number; comp?: { blur?: boolean; ghost?: number; scenes?: { duration: number; transition?: string }[]; music?: { url: string; offset?: number; gain?: number; beats?: number[] }; sfx?: boolean; voice?: { lines: { scene: string; url: string }[] } }; screens?: unknown; components?: unknown }; width: number; height: number; scale: number; fps: number; /** false: render it all again, ignoring the render cache */ cache?: boolean; /** a quick look: a fast encode */ draft?: boolean }
+type Body = { /** a strip's moments (s from the film's start) */ times?: number[]; config: { transparent: boolean; start?: number; duration: number; comp?: { blur?: boolean; ghost?: number; scenes?: { duration: number; transition?: string }[]; music?: { url: string; offset?: number; gain?: number; beats?: number[] }; sfx?: boolean; voice?: { lines: { scene: string; url: string }[] } }; screens?: unknown; components?: unknown }; width: number; height: number; scale: number; fps: number; /** false: render it all again, ignoring the render cache */ cache?: boolean; /** a quick look: a fast encode */ draft?: boolean }
 
 /** How many Chromes a video is split between, decided when it starts: a renderer holds about two gigabytes and keeps
     some six threads busy, and past what's free Windows starts compressing memory and every part slows down. So one per
@@ -230,6 +234,27 @@ async function render(job: Job, body: Body, origin: string, root?: string) {
   if (video && !ff) throw new Error("Video export needs ffmpeg on your PATH (winget install ffmpeg, or brew install ffmpeg).")
   const clear = body.config.transparent
   mkdirSync(DIR, { recursive: true })
+
+  // a strip: one Chrome visits each moment and keeps a small still of it
+  if (job.kind === "strip") {
+    const times = (Array.isArray(body.times) ? body.times : []).filter((t) => Number.isFinite(t) && t >= 0).slice(0, 160)
+    const r = await renderer(chrome, origin, job, body)
+    try {
+      job.total = times.length
+      job.state = "rendering"
+      job.strip = []
+      for (const [i, t] of times.entries()) {
+        await r.frame(t)
+        const file = join(DIR, `${job.id}-${i}.jpg`)
+        writeFileSync(file, await r.shot("jpeg"))
+        job.strip.push(file)
+        job.frame = i + 1
+      }
+    } finally {
+      await r.close()
+    }
+    return
+  }
 
   if (!video) {
     const r = await renderer(chrome, origin, job, body)
@@ -696,8 +721,16 @@ export function studio(): Plugin {
         const body = JSON.parse((await readBody(req)).toString())
         // a video's sides are even: H.264 (4:2:0) takes no odd ones
         if (body.kind === "video") [body.width, body.height] = [Math.round(body.width / 2) * 2, Math.round(body.height / 2) * 2]
-        const job: Job = { id: randomUUID(), kind: body.kind === "video" ? "video" : "png", state: "queued", frame: 0, total: 0 }
+        const job: Job = { id: randomUUID(), kind: body.kind === "video" ? "video" : body.kind === "strip" ? "strip" : "png", state: "queued", frame: 0, total: 0 }
         jobs.set(job.id, job)
+        // a film edited makes a new strip each time: only the last few are kept
+        if (job.kind === "strip") {
+          const strips = [...jobs.values()].filter((j) => j.kind === "strip")
+          for (const old of strips.slice(0, Math.max(0, strips.length - 4))) {
+            for (const f of old.strip ?? []) rmSync(f, { force: true })
+            jobs.delete(old.id)
+          }
+        }
         line.p = line.p.then(() =>
           render(job, body, origin, server.config.root).then(
             () => void (job.state = "done"),
@@ -722,6 +755,7 @@ export function studio(): Plugin {
         return json(res, 200, job.thumbs.map((x, i) => ({ t: x.t, url: `/__studio/jobs/${job.id}/thumb/${i}` })))
       }
       const n = Number((url.pathname.split("/")[5] ?? "x"))
+      if (what === "jobs" && job && extra === "frame" && job.strip?.[n]) return sendFile(req, res, job.strip[n], "image/jpeg", `frame-${n + 1}.jpg`)
       if (what === "jobs" && job && extra === "thumb" && job.thumbs?.[n]) return sendFile(req, res, job.thumbs[n].file, "image/png", `thumbnail-${n + 1}.png`)
       return json(res, 404, { error: "Not found" })
     } catch (e) {
@@ -735,7 +769,7 @@ export function studio(): Plugin {
       // stay: a composition may still use them)
       try {
         for (const f of readdirSync(DIR))
-          if (/^[0-9a-f-]{36}\.(mp4|mov|png)$|^spool-|^cuts-/.test(f) && Date.now() - statSync(join(DIR, f)).mtimeMs > 864e5) rmSync(join(DIR, f), { recursive: true, force: true })
+          if (/^[0-9a-f-]{36}\.(mp4|mov|png)$|^[0-9a-f-]{36}-\d+\.jpg$|^spool-|^cuts-/.test(f) && Date.now() - statSync(join(DIR, f)).mtimeMs > 864e5) rmSync(join(DIR, f), { recursive: true, force: true })
       } catch {
         /* nothing exported yet */
       }

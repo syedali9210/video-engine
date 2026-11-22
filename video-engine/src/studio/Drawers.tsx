@@ -3,7 +3,7 @@
 // (a whole film to start from, as posters), Transitions (the cut into the picked scene, as cards) and the Kit (titles,
 // grounds and shots studied from films). Pressing the open drawer's glyph again closes it.
 import { useMemo, type ReactNode } from "react"
-import { ArrowsLeftRight, Circle, CubeTransparent, Cursor as CursorIcon, DeviceMobile, Drop, FilmSlate, Image as ImageIcon, Lightning, LineSegment, PaintBrush, Plus, Scissors, Shapes, Square, SquaresFour, Stack, TextT, X } from "@phosphor-icons/react"
+import { ArrowsLeftRight, Circle, CubeTransparent, Cursor as CursorIcon, DeviceMobile, Drop, FilmSlate, Image as ImageIcon, Lightning, LineSegment, PaintBrush, Plus, Scissors, Shapes, Square, SquaresFour, TextT, X } from "@phosphor-icons/react"
 import { DEVICES, type DeviceId } from "../devices"
 import { Tip, type Icon } from "../ui"
 import { FilmPoster } from "../FilmPoster"
@@ -15,14 +15,14 @@ import { CATALOGUE } from "./transitions"
 import type { AddKind } from "./Layers"
 import type { Sel } from "./Stage"
 
-export type DrawerId = "layers" | "add" | "templates" | "transitions" | "kit"
+export type DrawerId = "add" | "templates" | "transitions" | "kit"
 const DRAWERS: { id: DrawerId; label: string; title: string; icon: Icon }[] = [
-  { id: "layers", label: "Layers", title: "Layers", icon: Stack },
   { id: "add", label: "Add", title: "Add to the scene", icon: Plus },
   { id: "templates", label: "Templates", title: "Templates", icon: FilmSlate },
   { id: "transitions", label: "Cuts", title: "Transitions", icon: ArrowsLeftRight },
   { id: "kit", label: "Kit", title: "Kit", icon: Shapes },
 ]
+export const DRAWER_IDS = DRAWERS.map((d) => d.id)
 export const drawerTitle = (id: DrawerId) => DRAWERS.find((d) => d.id === id)?.title ?? ""
 
 /** The rail down the editor's edge: one glyph per drawer, the open one on a soft fill, the Artist last. */
@@ -125,7 +125,7 @@ export function TemplatesDrawer({ product, accent, onPick }: { product: string; 
   }, [])
   return (
     <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-4 pb-5">
-      <p className="pb-4 text-caption text-fg-3">A whole film made from your product. It replaces this one; Undo brings it back.</p>
+      <p className="pb-4 text-caption text-fg-3">Replaces this film. Undo brings it back.</p>
       {groups.map((g) => (
         <section key={g.id} aria-label={g.name} className="pb-6">
           <h3 className="pb-2.5 text-caption font-semibold text-fg-2">{g.name}</h3>
@@ -150,19 +150,11 @@ export function TemplatesDrawer({ product, accent, onPick }: { product: string; 
 /* ---------------- transitions ---------------- */
 
 const FAMILY_ICON: Record<string, Icon> = { continuity: Shapes, cut: Scissors, crossing: ArrowsLeftRight, cover: Circle, effect: Lightning }
-// the classic cuts: a swatch each, in the colours of what they do
-const SCENE_CUT_LOOK: Record<SceneCut, { colors: [string, string]; icon: Icon }> = {
-  cut: { colors: ["#1b1b1f", "#e9e9ec"], icon: Scissors },
-  whip: { colors: ["#c8d7ff", "#3554d1"], icon: ArrowsLeftRight },
-  through: { colors: ["#bfe3ff", "#2a7de1"], icon: ArrowsLeftRight },
-  iris: { colors: ["#ffe1c2", "#e0782c"], icon: Circle },
-  wipe: { colors: ["#fff6cf", "#d6a316"], icon: Drop },
-  dissolve: { colors: ["#9fb3bd", "#4c5a63"], icon: Shapes },
-  fade: { colors: ["#2a2a30", "#08080a"], icon: Drop },
-  push: { colors: ["#d7f5e9", "#2fa37a"], icon: ArrowsLeftRight },
-  zoom: { colors: ["#e6d9ff", "#7a4fe0"], icon: Circle },
-  blur: { colors: ["#c9d3e6", "#7f93b8"], icon: Drop },
-  flash: { colors: ["#ffd1e6", "#e0367f"], icon: Lightning },
+// a Studio cut shown in the colours of the transition engine's cut it's nearest to (the catalogue holds the colours)
+const NEAREST: Record<SceneCut, Transition> = { cut: "snap", whip: "push", through: "push", iris: "iris", wipe: "wipe", dissolve: "dissolve", fade: "dissolve", push: "slide", zoom: "push", blur: "blur", flash: "flash" }
+const lookOf = (t: SceneCut) => {
+  const e = CATALOGUE[NEAREST[t]]
+  return { colors: e.colors as [string, string], icon: FAMILY_ICON[e.family] ?? ArrowsLeftRight }
 }
 
 function CutCard({ name, blurb, colors, icon: I, on, note, onPick }: { name: string; blurb: string; colors: [string, string]; icon: Icon; on: boolean; note?: string; onPick: () => void }) {
@@ -232,7 +224,7 @@ export function TransitionsDrawer({ comp, sel, setComp }: { comp: Comp; sel: Sel
       {head}
       <ul className="fx-grid">
         {TRANSITIONS.map((t) => {
-          const look = SCENE_CUT_LOOK[t.id]
+          const look = lookOf(t.id)
           return <CutCard key={t.id} name={t.name} blurb={t.hint} colors={look.colors} icon={look.icon} on={scene.transition === t.id} onPick={() => set(t.id)} />
         })}
       </ul>

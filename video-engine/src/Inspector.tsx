@@ -30,7 +30,7 @@ export function health(devices: Device[], perf: Record<string, Perf>, hostTflops
 
 export default function Inspector({ title, icon, actions, children, floating }: { title: string; /** the picked thing's kind, in its colour */ icon?: ReactNode; actions?: ReactNode; children: ReactNode; /** a rounded panel on the ground, with ground round it (the film editor) */ floating?: boolean }) {
   return (
-    <aside id="inspector" aria-label={title} tabIndex={-1} className={`flex w-[272px] shrink-0 flex-col overflow-hidden bg-panel outline-none xl:w-[var(--inspector-w)] ${floating ? "rounded-xl" : ""}`}>
+    <aside id="inspector" aria-label={title} tabIndex={-1} className={`flex flex-col overflow-hidden bg-panel outline-none ${floating ? "min-h-0 w-full flex-1 rounded-xl" : "w-[272px] shrink-0 xl:w-[var(--inspector-w)]"}`}>
       <div className="flex h-12 shrink-0 items-center gap-2.5 pl-4 pr-2.5">
         {icon}
         <h2 className="panel-title mr-auto truncate">{title}</h2>

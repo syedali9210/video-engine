@@ -5,7 +5,7 @@
 // line) and click it to edit it on the film: words are typed over themselves, a screen gets its chooser on it (or takes a
 // file dropped on it).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react"
-import { ArrowArcLeft, ArrowArcRight, ArrowClockwise, ArrowCounterClockwise, ArrowDown, ArrowUp, CaretDown, ClipboardText, Copy, CopySimple, Scissors, Trash, CaretUp, Circle, Cursor as CursorIcon, DeviceMobile, FileCode, FilmSlate, Image as ImageIcon, Eye, EyeSlash, Lightbulb, Minus, Pause, Play, Plus, Rows, SkipBack, SkipForward, Square, SquaresFour, TextT, Timer } from "@phosphor-icons/react"
+import { ArrowArcLeft, ArrowArcRight, ArrowClockwise, ArrowCounterClockwise, ArrowDown, ArrowUp, CaretDown, ClipboardText, Copy, CopySimple, Scissors, Trash, CaretUp, Circle, Cursor as CursorIcon, DeviceMobile, FileCode, FilmSlate, Image as ImageIcon, Eye, EyeSlash, Minus, Pause, Play, Plus, Rows, SkipBack, SkipForward, Square, SquaresFour, TextT } from "@phosphor-icons/react"
 import { CODE, MEDIA, importCode, uploadMedia } from "../controls"
 import { ANIMS, CATEGORIES, byId, withDefaults, type Value } from "../registry"
 import { DEVICES, type DeviceId } from "../devices"
@@ -13,13 +13,24 @@ import type { KitItem } from "../refs"
 import { IconButton, MenuItem, Popover, Tip, closePopover } from "../ui"
 
 import { VIEW, addDevice, at, devicesOf, starts, total, withValues, type Comp, type ComponentLayer, type FlatLayer, type Layer, type MovingLayer, type Scene } from "./comp"
-import { Lanes } from "./Lanes"
-import type { AddKind } from "./Layers"
+import { LABEL, Lanes } from "./Lanes"
+import { BG, type AddKind } from "./Layers"
 import { SIZES } from "./config"
 import { CompositionView, viewWith, type Drag, type Resolve, type ViewHandle } from "./view"
 
 /** Transparent, shown the way image editors show it. */
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl "
+/** 0…n-1, coarse to fine: the ends and the middle first, then halving the gaps between what's there */
+function coarseToFine(n: number) {
+  const out: number[] = []
+  const seen = new Set<number>()
+  const add = (k: number) => k >= 0 && k < n && !seen.has(k) && (seen.add(k), out.push(k))
+  for (let gap = 2 ** Math.ceil(Math.log2(Math.max(1, n))); gap >= 1; gap = Math.floor(gap / 2)) {
+    for (let k = 0; k < n; k += gap) add(k)
+    if (gap === 1) break
+  }
+  return out
+}
 const CHECKER = "repeating-conic-gradient(#e4e4e8 0% 25%, #f6f6f8 0% 50%) 50% / 16px 16px"
 const fine = typeof matchMedia !== "undefined" && matchMedia("(hover: hover) and (pointer: fine)").matches
 const clampZoom = (z: number) => Math.min(3, Math.max(0.35, z))
@@ -85,6 +96,7 @@ export default function StudioStage({
   onAdd,
   onKit,
   ops,
+  strip: makeStrip,
 }: {
   comp: Comp
   setComp: (fn: (c: Comp) => Comp) => void
@@ -110,6 +122,8 @@ export default function StudioStage({
   onKit?: (item: KitItem, at: { x: number; y: number }) => void
   /** the Studio's edits, for the stage's menu: history, and copies of what's picked (a layer, or the scene) */
   ops?: Ops
+  /** stills of the film at these moments (the timeline's thumbnails): their addresses, each told as it's ready */
+  strip?: (c: Comp, times: number[], ready?: (urls: (string | undefined)[]) => void) => Promise<string[]>
 }) {
   const PAD = compact ? 12 : 16
   // a strip under the frame for the add-toolbar, so it never sits on the film (on a compact stage too)
@@ -395,7 +409,7 @@ export default function StudioStage({
         const sc = i >= 0 ? live.current.comp.scenes[i] : null
         const f = sc ? (t - starts(live.current.comp)[i]) / Math.max(0.1, sc.duration) : -1
         lh.style.display = f >= 0 && f <= 1 ? "block" : "none"
-        lh.style.left = `calc(${(172 * (1 - f)).toFixed(2)}px + ${(f * 100).toFixed(3)}%)`
+        lh.style.left = `calc(${(LABEL * (1 - f)).toFixed(2)}px + ${(f * 100).toFixed(3)}%)`
       }
       if (clock.current) clock.current.textContent = `${fmt(t)} / ${fmt(L)}`
       // its voiceover: each line plays while the playhead is in it
@@ -707,6 +721,81 @@ export default function StudioStage({
       /* private mode */
     }
   }, [tlOpen])
+  // the film's stills along the timeline: rendered a moment after the last edit (a still every half second or so),
+  // the ones of the film before them shown until they're in
+  const [stills, setStills] = useState<{ key: string; step: number; urls: (string | undefined)[] } | null>(null)
+  const stillsKey = JSON.stringify([comp.size, comp.fill, comp.scenes.map((x) => [x.duration, x.transition, x.layers])])
+  useEffect(() => {
+    if (!makeStrip || compact || stills?.key === stillsKey) return
+    let on = true
+    const timer = setTimeout(() => {
+      const L = total(comp)
+      const step = Math.min(2, Math.max(0.6, L / 36))
+      const n = Math.max(1, Math.floor(L / step))
+      const times = Array.from({ length: n }, (_, k) => Math.min(L - 0.04, (k + 0.5) * step))
+      // asked for coarse to fine (a still from every part of the film first, then the ones between), so the strip
+      // covers the whole film in a few seconds and sharpens as the rest come in
+      const order = coarseToFine(n)
+      const put = (urls: (string | undefined)[]) => {
+        if (!on) return
+        const full: (string | undefined)[] = Array(n)
+        order.forEach((k, i) => (full[k] = urls[i]))
+        setStills({ key: stillsKey, step, urls: full })
+      }
+      makeStrip(
+        comp,
+        order.map((k) => times[k]),
+        put,
+      ).then(put, () => {})
+    }, 1200)
+    return () => {
+      on = false
+      clearTimeout(timer)
+    }
+  }, [stillsKey, makeStrip, compact]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the still nearest a moment, of the ones in so far
+  const stillAt = (t: number) => {
+    if (!stills) return undefined
+    const u = stills.urls
+    const k = Math.max(0, Math.min(u.length - 1, Math.floor(t / stills.step)))
+    for (let d = 0; d < u.length; d++) {
+      if (u[k - d]) return u[k - d]
+      if (u[k + d]) return u[k + d]
+    }
+    return undefined
+  }
+  // the lane's width, to fill each clip with as many stills as fit
+  const [laneW, setLaneW] = useState(0)
+  useEffect(() => {
+    const el = track.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setLaneW(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [tlOpen, compact])
+  const sizeOf = SIZES.find((x) => x.id === comp.size) ?? SIZES[0]
+  const tileW = Math.round(40 * Math.min(2.4, Math.max(0.5, sizeOf.w / sizeOf.h)))
+  // the moment under the pointer, bigger, over the timeline (the way a video site shows where you'd land)
+  const peek = useRef<HTMLDivElement>(null)
+  const showPeek = (x: number) => {
+    const el = peek.current
+    const lane = track.current
+    if (!el || !lane || !stills) return
+    const r = lane.getBoundingClientRect()
+    const t = Math.max(0, Math.min(len - 0.001, ((x - r.left) / r.width) * len))
+    const img = el.querySelector("img")
+    const url = stillAt(t)
+    if (img && url && img.getAttribute("src") !== url) img.setAttribute("src", url)
+    const label = el.querySelector("span")
+    if (label) label.textContent = fmt(t)
+    const w = el.offsetWidth || 192
+    el.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, x - w / 2))}px`
+    el.style.top = `${r.top - (el.offsetHeight || 108) - 10}px`
+    el.style.display = "block"
+  }
+  const hidePeek = () => {
+    if (peek.current) peek.current.style.display = "none"
+  }
   const sceneStarts = starts(comp)
   // the ruler: a labelled tick every second (every 2, 5 or 10 on a longer film), a short one between
   const major = len <= 12 ? 1 : len <= 30 ? 2 : len <= 75 ? 5 : 10
@@ -929,16 +1018,6 @@ export default function StudioStage({
             <IconButton label="Add a scene" tipSide="top" onClick={onAddScene}>
               <Plus size={16} />
             </IconButton>
-            {onIdeas && (
-              <IconButton label="New scenes: ideas that continue the film" tipSide="top" onClick={onIdeas}>
-                <Lightbulb size={16} />
-              </IconButton>
-            )}
-            {onMatch && (
-              <IconButton label="Match a video's timing" tipSide="top" onClick={onMatch}>
-                <Timer size={16} />
-              </IconButton>
-            )}
           </div>
           <div className="flex items-center gap-1">
             <IconButton label="Previous scene" tipSide="top" disabled={lanesIndex <= 0} onClick={() => step(-1)}>
@@ -966,7 +1045,7 @@ export default function StudioStage({
           </div>
         </div>
         {tlOpen && (
-          <div className="tl" style={{ "--tl-head": compact ? "0px" : "76px" } as CSSProperties}>
+          <div className="tl" style={{ "--tl-head": compact ? "0px" : `${LABEL}px` } as CSSProperties}>
             {/* the ruler: seconds across the film */}
             <div aria-hidden className="tl-ruler">
               {ticks.map((x) => (
@@ -991,7 +1070,9 @@ export default function StudioStage({
                   e.currentTarget.setPointerCapture(e.pointerId)
                   scrub.current = { x: e.clientX, moved: false }
                 }}
+                onPointerLeave={hidePeek}
                 onPointerMove={(e) => {
+                  if (e.pointerType === "mouse" || scrub.current) showPeek(e.clientX)
                   const sc = scrub.current
                   if (!sc || (!sc.moved && Math.abs(e.clientX - sc.x) < 4)) return
                   sc.moved = true
@@ -999,6 +1080,7 @@ export default function StudioStage({
                   seek(tAt(e.clientX))
                 }}
                 onPointerUp={(e) => {
+                  if (e.pointerType !== "mouse") hidePeek()
                   const sc = scrub.current
                   scrub.current = null
                   if (!sc || sc.moved) return
@@ -1013,7 +1095,17 @@ export default function StudioStage({
                   const from = sceneStarts[i] / Math.max(0.1, len)
                   const w = sc.duration / Math.max(0.1, len)
                   return (
-                    <div key={sc.id} aria-current={on} className="tl-clip" style={{ left: `${from * 100}%`, width: `calc(${w * 100}% - 2px)` }} title={`${i + 1}. ${sc.name}`}>
+                    <div key={sc.id} aria-current={on} className={`tl-clip ${stills ? "strip" : ""}`} style={{ left: `${from * 100}%`, width: `calc(${w * 100}% - 2px)` }} title={`${i + 1}. ${sc.name}`}>
+                      {stills && laneW > 0 && stills.urls.some(Boolean) && (
+                        <span aria-hidden className="tl-tiles">
+                          {Array.from({ length: Math.max(1, Math.ceil((w * laneW) / tileW)) }, (_, k) => {
+                            const px = w * laneW
+                            const t = sceneStarts[i] + Math.min(sc.duration - 0.01, ((k + 0.5) * tileW * sc.duration) / Math.max(1, px))
+                            const url = stillAt(t)
+                            return <span key={k} style={{ width: tileW, backgroundImage: url ? `url(${url})` : undefined }} />
+                          })}
+                        </span>
+                      )}
                       <span className="name">
                         <span className="tabular-nums text-fg-3">{i + 1}</span> {sc.name}
                       </span>
@@ -1025,6 +1117,10 @@ export default function StudioStage({
                 })}
                 <div ref={head} aria-hidden className="tl-head" />
               </div>
+            </div>
+            <div ref={peek} aria-hidden className="tl-peek" style={{ width: Math.round(Math.min(220, 124 * Math.min(1.8, Math.max(0.56, sizeOf.w / sizeOf.h)))) }}>
+              <img alt="" />
+              <span />
             </div>
           </div>
         )}
@@ -1043,6 +1139,10 @@ export default function StudioStage({
               lanesHead.current = el
               draw()
             }}
+            index={lanesIndex}
+            toggle={(lid) => updateScene(laneScene.id, (x) => ({ ...x, layers: x.layers.map((l) => (l.id === lid ? ({ ...l, hidden: !l.hidden } as typeof l) : l)) }))}
+            bg={sel.layer === BG}
+            onBackground={() => setSel({ scene: laneScene.id, layer: BG })}
           />
         )}
       </div>

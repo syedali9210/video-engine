@@ -167,7 +167,8 @@ export const moving = (l: Layer): l is MovingLayer => l.kind === "component" || 
 /** flash: a colour flash, the picture going to false colour around a hard cut (Raylight's signature transition).
     The carriers (studio/cuts.ts): whip, a swing with motion blur the way the camera was going; through, a push that
     goes on through the frame; iris, the next shot opening out of the subject; wipe, a line carrying it across. */
-export type Transition = "cut" | "fade" | "dissolve" | "push" | "zoom" | "blur" | "flash" | "whip" | "through" | "iris" | "wipe"
+export type { Transition } from "./sceneCuts"
+import type { Transition } from "./sceneCuts"
 /** The 3D camera: an angle to start from, then turned (yaw), raised (elev), brought closer (zoom) and through a lens
     (fov); the device itself pitched and rolled; the subject shifted up (rise) or right (pan) in the frame, in
     fractions of it — at a close zoom, which part of the device fills the shot. */
@@ -270,19 +271,7 @@ export type Brand = {
   fonts: string[]
 }
 
-export const TRANSITIONS: { id: Transition; name: string; hint: string }[] = [
-  { id: "cut", name: "Cut", hint: "Straight to the next scene, the way an edit cuts on a beat. Smoothest when the camera keeps moving the same way across it." },
-  { id: "whip", name: "Whip", hint: "A fast swing with motion blur, the way the camera was going: the cut hides in the swing." },
-  { id: "through", name: "Push through", hint: "The camera pushes on through the frame and lands in the next scene: one continuous push." },
-  { id: "iris", name: "Iris", hint: "The next scene opens out of the subject in a growing circle, a thin ring at its edge." },
-  { id: "wipe", name: "Light wipe", hint: "A line of light sweeps across and carries the next scene (and its colour) in behind it." },
-  { id: "dissolve", name: "Dissolve", hint: "The two scenes cross for a moment." },
-  { id: "fade", name: "Dip", hint: "Out to the background and back in: a new chapter." },
-  { id: "push", name: "Push", hint: "The new scene slides the old one out." },
-  { id: "zoom", name: "Zoom", hint: "Through the old scene into the new one." },
-  { id: "blur", name: "Blur", hint: "A soft focus pull between the two." },
-  { id: "flash", name: "Colour flash", hint: "A hard cut inside a flash of false colour, the way Raylight's films cut." },
-]
+export { TRANSITIONS } from "./sceneCuts"
 export const ENTERS: { id: Enter; name: string }[] = [
   { id: "rise", name: "Rise" },
   { id: "fade", name: "Fade" },

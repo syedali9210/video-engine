@@ -53,6 +53,8 @@ export type BackdropKind = (typeof BACKDROPS)[number]
 export type Backdrop = { kind: BackdropKind; colors: string[]; dark: boolean; speed: number; seed: number; beats: number[]; quiet: { x: number; y: number; w: number; h: number }; amount: number; t0: number }
 /** `motion`: moving graphics over a ground under words alone */
 /** a field's `finish`: satin (the default: folds, sheen and a weave) or matte (the plain composed field) */
+/** the grounds a scene can stand on and be set to by name (an image ground needs its picture) */
+export const GROUND_TONES = ["field", "dark", "light", "white", "gradient"] as const
 export type Ground = ({ tone: "field"; variant: string; grain?: number; finish?: "satin" | "matte" } | { tone: "white" } | { tone: "dark" } | { tone: "light" } | { tone: "gradient" } | { tone: "image"; src: string; ink?: string; focus?: { x: number; y: number } }) & { motion?: Backdrop }
 /** a ground from `t`, blended in over `blend` s (0: at once: under an iris that already covers the frame) */
 export type GroundKey = { t: number; g: Ground; blend: number }

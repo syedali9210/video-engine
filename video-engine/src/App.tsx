@@ -1,6 +1,6 @@
 import { Suspense, lazy, startTransition, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { DialogHead } from "./Gloss";
-import { Check, GearSix, House, Plus, BookOpen, ChatCircle, ClockCounterClockwise, Package, PencilSimpleLine, CaretUp, CaretDown, Cube, FrameCorners, FilmSlate, FilmStrip, PaintBrush, Tray, Sparkle, ArrowsClockwise, DotsThree, Flask, DownloadSimple, ImageSquare, Keyboard, Question, CornersOut, CornersIn, Moon, PaintBucket, SlidersHorizontal, Stack, Sun, X, ListChecks, Microphone } from "@phosphor-icons/react";
+import { Check, GearSix, House, Plus, Timer, BookOpen, ChatCircle, ClockCounterClockwise, Package, PencilSimpleLine, CaretUp, CaretDown, Cube, FrameCorners, FilmSlate, FilmStrip, PaintBrush, Tray, Sparkle, ArrowsClockwise, DotsThree, Flask, DownloadSimple, ImageSquare, Keyboard, Question, CornersOut, CornersIn, Moon, PaintBucket, SlidersHorizontal, Stack, Sun, X, ListChecks, Microphone } from "@phosphor-icons/react";
 import { ANIMS, byId, htmlUrl, withDefaults, type AnimMeta, type Values } from "./registry";
 import { DEVICES, type Device, type DeviceId, type Posture } from "./devices";
 import Inspector from "./Inspector";
@@ -32,8 +32,9 @@ import { SIZES, type RenderConfig } from "./studio/config";
 import { serverMedia, submitJob, useExport, type ExportKind } from "./studio/export";
 import { brandFrom } from "./studio/brand";
 import { BrandDialog, StudioExport, StudioInspector, inspectorIcon, inspectorTitle } from "./studio/Studio";
-import { AnimPicker, BG, LayersPanel, TemplateDialog } from "./studio/Layers";
-import { AddDrawer, Drawer, EditorRail, TemplatesDrawer, TransitionsDrawer, type DrawerId } from "./studio/Drawers";
+import { AnimPicker, BG, TemplateDialog } from "./studio/Layers";
+import { AddDrawer, DRAWER_IDS, Drawer, EditorRail, TemplatesDrawer, TransitionsDrawer, type DrawerId } from "./studio/Drawers";
+import { ChatPanel } from "./studio/Chat";
 import { MatchVideo } from "./studio/MatchVideo";
 import { SEEDS } from "./studio/lab/seeds";
 import { compileScript, scriptTemplate, toScript, validateScript, type ScriptShot, type TemplateScript } from "./studio/script";
@@ -110,7 +111,7 @@ type EngineApi = {
   load: (c: Comp) => void;
   canvas: (o: CanvasBrief) => Promise<{ doc: CanvasDoc; z: string }>;
 };
-type PhoneSheet = "layers" | "edit" | "export";
+type PhoneSheet = "add" | "edit" | "export";
 const fromHash = () => decodeURIComponent(location.hash.slice(1));
 const DEFAULT_ANIM = byId("maze-walk")?.id ?? ANIMS[0].id;
 
@@ -367,7 +368,10 @@ export default function App() {
     return () => removeEventListener("keydown", k);
   }, []);
   // the editor's drawer: which one is open beside its rail (remembered), or none
-  const [drawer, setDrawerState] = useState<DrawerId | null>(() => store.get<DrawerId | null>("drawer", "layers"));
+  const [drawer, setDrawerState] = useState<DrawerId | null>(() => {
+    const d = store.get<string | null>("drawer", null);
+    return DRAWER_IDS.includes(d as DrawerId) ? (d as DrawerId) : null;
+  });
   const setDrawer = (d: DrawerId | null) => {
     setDrawerState(d);
     store.set("drawer", d);
@@ -1172,24 +1176,6 @@ export default function App() {
       canvas: (o) => api.current.canvas(o),
     };
   }, []);
-  const layersPanel = (onPick?: () => void, inSheet?: boolean, foot?: ReactNode) => (
-    <LayersPanel
-      foot={foot}
-      hideTitle={inSheet}
-      comp={comp}
-      setComp={setComp}
-      sel={csel}
-      setSel={(x) => {
-        setCsel(x);
-        onPick?.();
-      }}
-      onAdd={addToComp}
-      onTemplates={() => setTemplates(true)}
-      onArtist={() => setArtistOpen(true)}
-      undo={undo ?? undefined}
-      kit={<KitPanel onUse={(item) => takeKit(item)} onReferences={() => openLab("references")} />}
-    />
-  );
   const studioInspector = (cols: boolean) => (
     <StudioInspector
       comp={comp}
@@ -1198,27 +1184,6 @@ export default function App() {
       setSel={setCsel}
       liveName={liveName}
       liveAnim={id}
-      previewCuts={async (i, ts) => {
-        // each version: the cut into scene i, from 0.7 s before to 0.9 s after, small and quick
-        const at = comp.scenes.slice(0, i).reduce((a, x) => a + x.duration, 0);
-        const size = SIZES.find((x) => x.id === comp.size) ?? SIZES[0];
-        const small = { w: Math.round((size.w / Math.max(size.w, size.h)) * 480), h: Math.round((size.h / Math.max(size.w, size.h)) * 480) };
-        const urls: string[] = [];
-        for (const t of ts) {
-          const variant = { ...comp, blur: undefined, music: undefined, sfx: undefined, scenes: comp.scenes.map((x, j) => (j === i ? { ...x, transition: t } : x)) };
-          const cfg = await renderConfig("video", variant);
-          const start = Math.max(0, at - 0.7);
-          const jobId = await submitJob("video", { ...cfg, start, duration: Math.min(1.6, total(variant) - start) }, small, 30, true);
-          for (;;) {
-            await new Promise((r) => setTimeout(r, 500));
-            const st = (await (await fetch(`/__studio/jobs/${jobId}`)).json()) as { state: string; error?: string };
-            if (st.state === "error") throw new Error(st.error ?? "The render failed");
-            if (st.state === "done") break;
-          }
-          urls.push(`/__studio/jobs/${jobId}/file`);
-        }
-        return urls;
-      }}
       previewScene={async (c, i, progress) => {
         // the scene on its own, a moment either side of it: small, 30 fps, encoded fast
         const at = c.scenes.slice(0, i).reduce((a, x) => a + x.duration, 0);
@@ -1259,6 +1224,32 @@ export default function App() {
     />
   );
 
+  // the timeline's stills: the film rendered at these moments, small (a still every half second or so)
+  // (the newest renderConfig, through a ref: the strip maker keeps one identity, so the timeline doesn't ask again)
+  const renderNow = useRef(renderConfig);
+  renderNow.current = renderConfig;
+  const filmstrip = useCallback(async (c: Comp, times: number[], ready?: (urls: (string | undefined)[]) => void) => {
+    const size = SIZES.find((x) => x.id === c.size) ?? SIZES[0];
+    const k = 240 / Math.max(size.w, size.h);
+    const cfg = await renderNow.current("video", c);
+    const r = await fetch("/__studio/jobs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ config: { ...cfg, start: 0, duration: total(c) }, kind: "strip", times, width: Math.round(size.w * k), height: Math.round(size.h * k), scale: 1, fps: 30 }) });
+    if (!r.ok) throw new Error("The renderer isn't running");
+    const { id } = (await r.json()) as { id: string };
+    const url = (i: number) => `/__studio/jobs/${id}/frame/${i}`;
+    let had = 0;
+    for (;;) {
+      await new Promise((ok) => setTimeout(ok, 500));
+      const st = (await (await fetch(`/__studio/jobs/${id}`)).json()) as { state: string; frame?: number; error?: string };
+      if (st.state === "error") throw new Error(st.error ?? "The strip failed");
+      if (st.state === "done") break;
+      // the stills made so far, as they come
+      if ((st.frame ?? 0) > had) {
+        had = st.frame ?? 0;
+        ready?.(times.map((_, i) => (i < had ? url(i) : undefined)));
+      }
+    }
+    return times.map((_, i) => url(i));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const studioStage = studio && (
     <Suspense
       fallback={
@@ -1278,8 +1269,7 @@ export default function App() {
         compact={phone || short}
         framing={framing}
         onSize={fitComponent}
-        onMatch={() => setMatching(true)}
-        onIdeas={() => setIdeasOpen(true)}
+        strip={filmstrip}
         onKit={takeKit}
         ops={{ jumps, undo: undoStep, redo: redoStep, canUndo: past.current.length > 0, canRedo: future.current.length > 0, copy: () => (studioOps.current.clip.current = picked()), cut: () => ((studioOps.current.clip.current = picked()), removePicked()), paste: () => studioOps.current.clip.current && pasteClip(studioOps.current.clip.current), canPaste: !!clip.current, duplicate: duplicatePicked, remove: removePicked }}
       />
@@ -1734,7 +1724,7 @@ export default function App() {
       <nav aria-label="Studio" className="grid shrink-0 grid-cols-4 gap-1 border-t bg-surface px-2 pb-[calc(env(safe-area-inset-bottom)+6px)] pt-1.5">
         {(
           [
-            { id: "layers", label: "Layers", note: `${comp.scenes.length} scene${comp.scenes.length > 1 ? "s" : ""}`, icon: Stack, open: () => setSheet("layers") },
+            { id: "add", label: "Add", note: "Titles, pictures…", icon: Plus, open: () => setSheet("add") },
             { id: "edit", label: "Edit", note: csel.layer === BG ? cscene.name : picked, icon: SlidersHorizontal, open: () => setSheet("edit") },
             {
               id: "bg",
@@ -1810,10 +1800,10 @@ export default function App() {
             {surface}
           </main>
           {studioBar}
-          <Sheet open={!!sheet} onClose={closeSheet} half title={content === "layers" ? "Layers" : content === "edit" ? (csel.layer === BG ? "Background" : picked) : "Export"}>
-            {content === "layers" ? (
+          <Sheet open={!!sheet} onClose={closeSheet} half title={content === "add" ? "Add to the scene" : content === "edit" ? (csel.layer === BG ? "Background" : picked) : "Export"}>
+            {content === "add" ? (
               // picking a layer goes straight to its settings
-              <div className="h-full [&>div]:bg-transparent">{layersPanel(() => setSheet("edit"), true)}</div>
+              <AddDrawer onAdd={(k, d) => (addToComp(k, d), setSheet("edit"))} />
             ) : content === "edit" ? (
               studioInspector(false)
             ) : content === "export" ? (
@@ -1877,6 +1867,9 @@ export default function App() {
           <MenuItem icon={Microphone} hint="A voiceover and captions from the film's words." onSelect={() => (closePopover(document.getElementById("film-settings")), setVoiceOpen(true))}>
             Voice and words
           </MenuItem>
+          <MenuItem icon={Timer} hint="Cut the scenes to a video's beats." onSelect={() => (closePopover(document.getElementById("film-settings")), setMatching(true))}>
+            Match a video's timing
+          </MenuItem>
           <MenuItem icon={focus ? CornersIn : CornersOut} hint={`${MOD} .`} onSelect={() => (closePopover(document.getElementById("film-settings")), setFocus(!focus))}>
             {focus ? "Show the panels" : "Focus: hide the panels"}
           </MenuItem>
@@ -1938,9 +1931,8 @@ export default function App() {
             <span aria-hidden className="h-1 w-10 rounded-full bg-line-strong transition-colors duration-150 group-hover:bg-fg-3" />
           </button>
           {panelOpen ? (
-              <div className="grid min-h-0 flex-1 grid-cols-[minmax(240px,36%)_1fr]">
-                <div className="min-h-0 border-r">{layersPanel()}</div>
-                <div className="flex min-h-0 flex-col">
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="flex min-h-0 flex-1 flex-col">
                   <div className="flex h-12 shrink-0 items-center gap-2 border-b pl-4 pr-2">
                     {inspectorIcon(comp, csel)}
                     <h2 className="mr-auto truncate text-body font-semibold">{inspectTitle}</h2>
@@ -1954,7 +1946,7 @@ export default function App() {
             ) : (
               <button type="button" onClick={() => setPanelOpen(true)} className="flex h-12 items-center gap-2.5 px-4 text-left">
                 <Stack size={16} aria-hidden className="text-fg-2" />
-                <span className="text-body font-semibold">Layers and settings</span>
+                <span className="text-body font-semibold">Settings</span>
                 <span className="truncate text-caption text-fg-3">{inspectTitle}</span>
                 <CaretUp size={18} aria-hidden className="ml-auto shrink-0 text-fg-2" />
               </button>
@@ -2010,9 +2002,7 @@ export default function App() {
         {!focus && <EditorRail open={drawerShown ? drawer : null} onOpen={setDrawer} onArtist={() => setArtistOpen(true)} />}
         {drawerShown && drawer && (
           <Drawer id={drawer} over={!roomy} onClose={() => setDrawer(null)} width={drawer === "templates" || drawer === "transitions" ? 320 : 296}>
-            {drawer === "layers" ? (
-              <LayersPanel bare comp={comp} setComp={setComp} sel={csel} setSel={setCsel} onAdd={addToComp} onTemplates={() => setTemplates(true)} undo={undo ?? undefined} />
-            ) : drawer === "add" ? (
+            {drawer === "add" ? (
               <AddDrawer onAdd={addToComp} />
             ) : drawer === "templates" ? (
               <TemplatesDrawer product={filmName} accent={accents[0] ?? comp.brand?.accent} onPick={(t) => void applyTemplate(t)} />
@@ -2037,9 +2027,12 @@ export default function App() {
           )}
         </main>
         {!focus && (
-          <Inspector floating title={inspectTitle} icon={inspectorIcon(comp, csel)}>
-            {studioInspector(false)}
-          </Inspector>
+          <div className="flex w-[272px] shrink-0 flex-col gap-2 xl:w-[var(--inspector-w)]">
+            <Inspector floating title={inspectTitle} icon={inspectorIcon(comp, csel)}>
+              {studioInspector(false)}
+            </Inspector>
+            <ChatPanel comp={comp} setComp={setComp} sel={csel} setSel={setCsel} />
+          </div>
         )}
       </div>
       {overlays}

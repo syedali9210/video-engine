@@ -11,6 +11,9 @@ import type { Comp, ComponentLayer } from "./comp"
 import { compose } from "./compose"
 import { starts, type Flow } from "./flow"
 import { retake, type Retake } from "./steer"
+import { runTool } from "./chatRun"
+import { GROUND_TONES } from "./graph"
+import { Segmented } from "../ui"
 import { CATALOGUE } from "./transitions"
 
 /** the flow a film-flow layer plays, and which of its scenes this layer shows (where it plays from) */
@@ -107,13 +110,27 @@ export function FlowSceneTools({ cut, comp, setComp, previewScene, openCuts }: {
     setTake(null)
   }
   const gateLines = take ? take.r.log.filter((l) => !/^kept take/.test(l)) : []
+  const here = f.scenes[j]
+  const said = here.kind === "words" ? here.text : here.kind === "brand" ? here.name : here.kind === "end" ? `${here.lead} ${here.tail}` : here.kind === "engine" && here.words?.length ? here.words[0] : null
+  const apply = (name: string, input: Record<string, unknown>) => {
+    const i = sceneIndex(comp)
+    if (i < 0) return
+    const done = runTool(name, { scene: i + 1, ...input }, { comp, sel: { scene: comp.scenes[i].id } })
+    if (!done.error) setComp(() => done.comp)
+  }
   return (
-    <div className="mt-4">
+    <div className="mt-3">
+      {said !== null && <WordsField key={`${cut.id}:${said}`} value={said} onCommit={(text) => text !== said && apply("set_words", { text })} />}
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <span className="text-body text-fg-2">Ground</span>
+        <Segmented<string> size="sm" label="Ground" value={here.ground.tone} onChange={(tone) => apply("set_ground", { tone })} options={GROUND_TONES.map((t) => ({ value: t, label: t[0].toUpperCase() + t.slice(1) }))} />
+      </div>
+      <div className="mt-4">
       <button type="button" onClick={newTake} className="btn btn-2 flex h-9 w-full items-center justify-center gap-2 rounded-lg text-body font-medium">
         <ArrowsClockwise size={15} aria-hidden />
         {take ? "Another take" : "Regenerate this scene"}
       </button>
-      <p className="mt-1.5 text-caption text-fg-3">A new take of its {kind}: drawn from a new seed, held to the gates, never the same as the last. The rest of the film stays.</p>
+      <p className="mt-1.5 text-caption text-fg-3">A different take of its {kind} that still passes the gates.</p>
 
       {take && (
         <div className="mt-3">
@@ -191,6 +208,25 @@ export function FlowSceneTools({ cut, comp, setComp, previewScene, openCuts }: {
           Change the cut
         </button>
       )}
+      </div>
     </div>
+  )
+}
+
+/** A scene's words, typed over: taken when Enter is pressed or the field is left. */
+function WordsField({ value, onCommit }: { value: string; onCommit: (text: string) => void }) {
+  const [text, setText] = useState(value)
+  const take = () => text.trim() && onCommit(text.trim())
+  return (
+    <label className="block">
+      <span className="sr-only">What the scene says</span>
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={take}
+        onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
+        className="h-8 w-full rounded-md bg-subtle px-2.5 text-body outline-none focus:shadow-[0_0_0_2px_var(--focus)]"
+      />
+    </label>
   )
 }

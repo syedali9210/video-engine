@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { ChatCircle, MagnifyingGlass, UploadSimple, X } from "@phosphor-icons/react"
 import { CATEGORIES } from "./refs"
 import { TEMPLATES, total, type Comp, type Template } from "./studio/comp"
+import { SIZES } from "./studio/config"
 import { DocSketch } from "./canvas/CreateDialog"
 import { loadDoc } from "./canvas/Canvas"
 import type { Screened } from "./studio/NewFilms"
@@ -106,13 +107,7 @@ export function Home(p: Props) {
 /* ---------------- templates: pick one to remix ---------------- */
 
 type Kind = "all" | "generated" | "classic"
-type Size = "any" | "16x9" | "9x16" | "1x1"
-const SIZE_WORDS: { value: Size; label: string }[] = [
-  { value: "any", label: "Any size" },
-  { value: "16x9", label: "16:9" },
-  { value: "9x16", label: "9:16" },
-  { value: "1x1", label: "1:1" },
-]
+type Size = string
 const KIND_WORDS: { value: Kind; label: string; hint: string }[] = [
   { value: "all", label: "All", hint: "Every template" },
   { value: "generated", label: "Generated", hint: "Made scene by scene by the engine and held to its gates" },
@@ -144,6 +139,11 @@ function Templates(p: Props) {
     (size === "any" || sizeOf(t) === size) &&
     words.every((w) => `${t.name} ${t.hint} ${CATEGORIES.film.find((c) => c.id === t.category)?.name ?? ""}`.toLowerCase().includes(w))
   const shelves = shelvesOf(all.filter(fits))
+  // the sizes the templates come in, as the film sizes name them
+  const sizeWords = useMemo(() => {
+    const have = new Set(all.map(sizeOf))
+    return [{ value: "any", label: "Any size" }, ...SIZES.filter((z) => have.has(z.id)).map((z) => ({ value: z.id, label: z.name }))]
+  }, [all, p.product, p.accent]) // eslint-disable-line react-hooks/exhaustive-deps
   const narrowed = words.length > 0 || kind !== "all" || size !== "any"
   const shown = open ? shelves.filter((s) => s.id === open) : shelves
   const count = shelves.reduce((n, s) => n + s.list.length, 0)
@@ -162,7 +162,7 @@ function Templates(p: Props) {
         <div className="min-w-0">
           <h1 className="dash-title">Pick a template to remix</h1>
           <p className="dash-sub">
-            Made from <span className="text-fg-2">{p.product}</span>: its words, its screens, its brand. Every scene is fitted to its own animation and judged before it's yours.
+            Made from <span className="text-fg-2">{p.product}</span>'s words, screens and brand.
           </p>
         </div>
       </header>
@@ -178,7 +178,7 @@ function Templates(p: Props) {
           )}
         </label>
         <Words label="Kind of template" value={kind} onChange={(v) => (setKind(v), setOpen(null))} options={KIND_WORDS} />
-        <Words label="Size" value={size} onChange={(v) => (setSize(v), setOpen(null))} options={SIZE_WORDS} />
+        <Words label="Size" value={size} onChange={(v) => (setSize(v), setOpen(null))} options={sizeWords} />
       </div>
 
       <div className="mt-9">

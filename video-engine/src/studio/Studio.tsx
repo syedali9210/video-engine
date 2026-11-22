@@ -278,63 +278,11 @@ export type InspectorCtx = {
   setFraming: (f: "start" | "end") => void
   /** a big change (a look over the whole film) offers its Undo, as a template does */
   offerUndo?: (label: string, before: Comp) => void
-  /** the cut into scene `i` rendered with each of these transitions (small, around the cut): the videos' addresses */
-  previewCuts?: (i: number, ts: Transition[]) => Promise<string[]>
   /** a scene of a film rendered on its own (small and quick, a moment either side): its video's address; `progress`
       hears how far the render has got (0–1) */
   previewScene?: (c: Comp, i: number, progress?: (f: number) => void) => Promise<string>
   /** open one of the editor's drawers (the transitions, for the cut into the picked scene) */
-  openDrawer?: (d: "transitions" | "layers" | "add" | "templates" | "kit") => void
-}
-
-/** The transition designer: the cut into a scene rendered three ways, side by side, to pick from by eye. The three: the
-    one it has, the one the shots' moves call for, and one that's different from both. */
-function TryCuts({ x, scene, i }: { x: InspectorCtx; scene: Scene; i: number }) {
-  const [clips, setClips] = useState<{ t: Transition; url: string }[] | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  if (!x.previewCuts) return null
-  const shotOf = (sc: Scene | undefined) => {
-    const l = sc?.layers.find((y) => y.kind === "component" && y.from !== undefined)
-    return l && l.kind === "component" ? LIBRARY.find((s) => s.film === l.anim && Math.abs(s.at - (l.from ?? 0)) < 0.05) : undefined
-  }
-  const a = shotOf(x.comp.scenes[i - 1])
-  const b = shotOf(scene)
-  const called = a && b ? (cutFor(a.exit, b.enter) as Transition) : "whip"
-  const options = [...new Set([scene.transition, called, ...(["whip", "zoom", "dissolve", "push", "flash", "cut"] as Transition[])])].slice(0, 3) as Transition[]
-  const run = async () => {
-    setBusy(true)
-    setError("")
-    try {
-      const urls = await x.previewCuts!(i, options)
-      setClips(options.map((t, j) => ({ t, url: urls[j] })))
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="mt-2">
-      <Button size="sm" className="w-full" disabled={busy} onClick={() => void run()}>
-        {busy ? "Rendering three cuts…" : "Try three cuts, side by side"}
-      </Button>
-      {error && <p role="alert" className="mt-1 text-caption text-fg-2">{error}</p>}
-      {clips && (
-        <ul className="mt-2 grid grid-cols-3 gap-1.5">
-          {clips.map((c) => (
-            <li key={c.t}>
-              <video src={c.url} muted autoPlay loop playsInline className={`w-full rounded-md ${scene.transition === c.t ? "ring-2 ring-[var(--sel)]" : ""}`} />
-              <button type="button" onClick={() => x.setComp((cp) => ({ ...cp, scenes: cp.scenes.map((sc) => (sc.id === scene.id ? { ...sc, transition: c.t } : sc)) }))} className="mt-1 block w-full rounded-md py-1 text-center text-caption capitalize hover:bg-surface-2">
-                {c.t}
-                {c.t === called ? " · called for" : ""}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  )
+  openDrawer?: (d: "transitions" | "add" | "templates" | "kit") => void
 }
 
 // which tab a layer opens on: the last one picked (Raylight keeps it as you go from layer to layer)
@@ -521,13 +469,19 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
         ) : (
           i > 0 && (
             <>
-              <p className="pb-1.5 pt-3 text-caption text-fg-3">Into this scene</p>
-              <Choices label="Transition" value={scene.transition} options={TRANSITIONS} set={(t) => set({ transition: t })} cols={3} show={5} />
-              <TryCuts x={x} scene={scene} i={i} />
+              <div className="mt-3 flex items-baseline justify-between gap-3">
+                <span className="text-body text-fg-2">Into this scene</span>
+                <span className="text-body">{TRANSITIONS.find((t) => t.id === scene.transition)?.name ?? scene.transition}</span>
+              </div>
+              {x.openDrawer && (
+                <button type="button" onClick={() => x.openDrawer!("transitions")} className="mt-1 text-caption font-medium text-sel-ink hover:underline">
+                  Change the cut
+                </button>
+              )}
             </>
           )
         )}
-        {cut && (
+        {cut && !generated && (
           <>
             <button type="button" onClick={() => x.setSel({ scene: scene.id, layer: cut.id })} className="mt-3 flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-body font-medium shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-surface-2">
               Your words and screens

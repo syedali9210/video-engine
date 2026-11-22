@@ -6,11 +6,19 @@ import type { Comp, Template, TemplateCtx } from "./comp"
 import { defaultComp, launchFilm, scene } from "./comp"
 import { SOFT_MORPH, fitted, starts, type Flow, type FlowScene } from "./flow"
 
+/** what a scene of a flow says, for its name in the Studio */
+const say = (s: FlowScene) => (s.kind === "words" ? s.text : s.kind === "brand" ? s.name : s.kind === "end" ? `${s.lead} ${s.tail}` : s.kind === "engine" ? s.engine : "")
+/** a flow scene's name in the Studio: its kind and what it says */
+export const flowSceneName = (s: FlowScene) => `${s.kind}: ${say(s)}`.slice(0, 60)
+
 /** a flow made into the Studio's scenes: each plays the one film from where its scene starts */
-export function flowComp(x: TemplateCtx, f: Flow): Comp {
+export function flowScenes(f: Flow) {
   const at = starts(f)
   const spec = JSON.stringify(f)
-  const say = (s: FlowScene) => (s.kind === "words" ? s.text : s.kind === "brand" ? s.name : s.kind === "end" ? `${s.lead} ${s.tail}` : s.kind === "engine" ? s.engine : "")
+  return f.scenes.map((s, i) => scene(flowSceneName(s), [{ ...launchFilm("film-flow", 16 / 9, at[i]), values: { spec } }], { duration: s.dur, transition: "cut", move: "still" }))
+}
+
+export function flowComp(x: TemplateCtx, f: Flow): Comp {
   return {
     ...defaultComp(x.device, x.posture),
     brand: x.brand,
@@ -18,7 +26,7 @@ export function flowComp(x: TemplateCtx, f: Flow): Comp {
     fill: "black",
     effect: "none",
     auto: false,
-    scenes: f.scenes.map((s, i) => scene(`${s.kind}: ${say(s)}`.slice(0, 60), [{ ...launchFilm("film-flow", 16 / 9, at[i]), values: { spec } }], { duration: s.dur, transition: "cut", move: "still" })),
+    scenes: flowScenes(f),
   } as Comp
 }
 

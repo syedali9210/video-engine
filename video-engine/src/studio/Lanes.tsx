@@ -2,15 +2,17 @@
 // blocks on it, and the picked layer opened into a lane per animated property with its animation blocks. Drag a block
 // to move it, drag its edges to stretch it; it snaps to the playhead, to other blocks' edges and to tenths of a second.
 // Click a lane to pick its layer, click the ruler to move the playhead.
-import { useRef, useState, type PointerEvent as RPE } from "react"
-import { PROPS, moving, type MovingLayer, type Prop, type Scene, type Tween } from "./comp"
+import { useRef, useState, type CSSProperties, type PointerEvent as RPE } from "react"
+import { Eye, EyeSlash, PaintBucket } from "@phosphor-icons/react"
+import { PROPS, moving, type Layer, type MovingLayer, type Prop, type Scene, type Tween } from "./comp"
 import { kStyle, kindOf, layerIcon, layerName } from "./Layers"
 
 type Target = { layer: string; what: "in" | "out" | string }
 type Draft = Target & { at: number; dur: number }
 type Grab = Target & { mode: "move" | "start" | "end"; x: number; at: number; dur: number; moved: boolean }
 
-const LABEL = 172
+/** the tracks' label column (px): the scenes track's too, so every lane starts at the same x */
+export const LABEL = 128
 const r2 = (x: number) => Math.round(x * 100) / 100
 
 export function Lanes({
@@ -21,6 +23,10 @@ export function Lanes({
   update,
   seek,
   headRef,
+  index,
+  toggle,
+  bg,
+  onBackground,
 }: {
   scene: Scene
   /** when the scene starts in the composition, seconds */
@@ -32,12 +38,20 @@ export function Lanes({
   seek: (t: number) => void
   /** the stage moves this line with the playhead */
   headRef: (el: HTMLDivElement | null) => void
+  /** which scene it is (0 first) */
+  index: number
+  /** hide a layer from the film, or show it again */
+  toggle: (layer: string) => void
+  /** the background is what's picked */
+  bg: boolean
+  onBackground: () => void
 }) {
   const D = Math.max(0.1, scene.duration)
   const track = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const grab = useRef<Grab | null>(null)
-  const layers = [...scene.layers].reverse().filter((l): l is MovingLayer => moving(l) && !l.hidden)
+  // every moving layer, front first; a hidden one stays, dimmed, so it can be shown again
+  const layers = [...scene.layers].reverse().filter((l): l is MovingLayer => moving(l))
   const order = scene.layers.filter((l) => l.kind !== "device" && !l.hidden)
   const auto = (l: MovingLayer) => 0.25 + 0.12 * order.indexOf(l)
   const pps = () => (track.current?.clientWidth ?? 600) / D
@@ -148,43 +162,54 @@ export function Lanes({
   )
 
   const name = (p: Prop) => PROPS.find((x) => x.id === p)!.name
+  // a track's label: its kind, its name, and an eye that hides it from the film (and shows it again)
+  const label = (l: Layer, on: boolean) => {
+    const I = layerIcon(l)
+    return (
+      <div className="tl-label group/l">
+        <button type="button" onClick={() => setSel(l.id)} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
+          <I size={13} aria-hidden className={`shrink-0 ${l.hidden ? "text-fg-3" : "k-ink"}`} style={kStyle(kindOf(l))} />
+          <span className={`truncate ${l.hidden ? "text-fg-3 line-through" : on ? "text-fg" : ""}`}>{layerName(l)}</span>
+        </button>
+        <button type="button" aria-label={l.hidden ? `Show ${layerName(l)}` : `Hide ${layerName(l)}`} aria-pressed={!!l.hidden} onClick={() => toggle(l.id)} className={`grid h-5 w-5 shrink-0 place-items-center rounded text-fg-3 transition-opacity duration-100 hover:text-fg ${l.hidden ? "" : "opacity-0 group-hover/l:opacity-100 focus-visible:opacity-100"}`}>
+          {l.hidden ? <EyeSlash size={12} aria-hidden /> : <Eye size={12} aria-hidden />}
+        </button>
+      </div>
+    )
+  }
+  const devices = scene.layers.filter((l) => l.kind === "device")
   return (
-    <div className="select-none border-t text-caption" onPointerMove={move} onPointerUp={up}>
-      {/* the ruler: click to move the playhead into this scene */}
-      <div className="flex h-6 items-stretch border-b bg-surface-2/40">
-        <div className="flex shrink-0 items-center truncate px-3 font-medium text-fg-2" style={{ width: LABEL }}>
-          {scene.name}
+    <div className="tl select-none !pt-0" style={{ "--tl-head": `${LABEL}px` } as CSSProperties} onPointerMove={move} onPointerUp={up}>
+      {/* the scene's own ruler: a click puts the playhead there */}
+      <div className="tl-track !h-[22px]">
+        <div className="tl-label !text-[11px] text-fg-3">
+          <span className="truncate">Scene {index + 1}</span>
         </div>
         <div
           ref={track}
-          className="relative flex-1 cursor-pointer"
+          className="tl-lane cursor-pointer"
           onPointerDown={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
             seek(start + Math.min(D - 0.001, Math.max(0, ((e.clientX - r.left) / r.width) * D)))
           }}
         >
           {Array.from({ length: Math.ceil(D / tick) }, (_, i) => i * tick).map((t) => (
-            <span key={t} className="absolute top-0 h-full border-l border-line pl-1 text-micro leading-6 tabular-nums text-fg-3" style={{ left: pct(t) }}>
-              {Number.isInteger(t) ? `${t}s` : ""}
+            <span key={t} className="tl-tick" style={{ left: pct(t) }}>
+              {Number.isInteger(t) && <span>{t}s</span>}
             </span>
           ))}
         </div>
       </div>
-      <div className="scroll-thin relative max-h-[188px] overflow-y-auto">
-        {!layers.length && <p className="relative z-20 mx-auto my-2 w-fit rounded-full bg-surface px-3 py-1 text-fg-3 shadow-[0_0_0_1px_var(--line)]">Nothing on this scene's timeline yet: add a title, a picture or a shape from the toolbar on the canvas.</p>}
+      <div className="scroll-thin relative max-h-[150px] overflow-y-auto">
         {layers.map((l) => {
           const s = spans(l)
           const on = sel === l.id
-          const I = layerIcon(l)
           const props = [...new Set((l.tweens ?? []).map((t) => t.prop))]
           return (
-            <div key={l.id}>
-              <div className={`flex h-7 items-stretch ${on ? "bg-sel/10" : "hover:bg-surface-2/60"}`}>
-                <button type="button" onClick={() => setSel(l.id)} className="flex shrink-0 items-center gap-1.5 truncate px-3 text-left" style={{ width: LABEL }}>
-                  <I size={13} aria-hidden className="k-ink shrink-0" style={kStyle(kindOf(l))} />
-                  <span className={`truncate ${on ? "font-medium text-fg" : "text-fg-2"}`}>{layerName(l)}</span>
-                </button>
-                <div className="relative flex-1 border-l" onPointerDown={() => setSel(l.id)}>
+            <div key={l.id} className={l.hidden ? "opacity-50" : ""}>
+              <div className={`tl-track !h-7 rounded-md ${on ? "bg-selected" : ""}`}>
+                {label(l, on)}
+                <div className="tl-lane" onPointerDown={() => setSel(l.id)}>
                   {/* the layer is on screen the whole scene: its lifetime as a track in its kind's colour */}
                   <span aria-hidden className={`absolute inset-x-0 top-1/2 h-[18px] -translate-y-1/2 rounded-[5px] ${on ? "k-track-on" : "k-track"}`} style={kStyle(kindOf(l))} />
                   {s.in && block(l, "in", s.in, `In · ${l.enter}`, "h-[18px]")}
@@ -194,12 +219,12 @@ export function Lanes({
               </div>
               {on &&
                 props.map((p) => (
-                  <div key={p} className="flex h-6 items-stretch bg-sel/[0.05]">
-                    <div className="flex shrink-0 items-center gap-1.5 truncate pl-8 pr-3 text-fg-2" style={{ width: LABEL }}>
-                      <span aria-hidden className="h-1.5 w-1.5 rotate-45 rounded-[1px] bg-k-motion" />
-                      {name(p)}
+                  <div key={p} className="tl-track !h-6">
+                    <div className="tl-label pl-6">
+                      <span aria-hidden className="h-1.5 w-1.5 shrink-0 rotate-45 rounded-[1px] bg-k-motion" />
+                      <span className="truncate">{name(p)}</span>
                     </div>
-                    <div className="relative flex-1 border-l">
+                    <div className="tl-lane">
                       {s.tweens
                         .filter(({ t }) => t.prop === p)
                         .map(({ t, at, dur }: { t: Tween; at: number; dur: number }) => block(l, t.id, { at, dur }, name(p), "h-4"))}
@@ -209,7 +234,28 @@ export function Lanes({
             </div>
           )
         })}
-        <div ref={headRef} aria-hidden className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-sel" style={{ left: LABEL, display: "none" }} />
+        {/* the devices stand the whole scene */}
+        {devices.map((l) => (
+          <div key={l.id} className={`tl-track !h-7 rounded-md ${sel === l.id ? "bg-selected" : ""} ${l.hidden ? "opacity-50" : ""}`}>
+            {label(l, sel === l.id)}
+            <div className="tl-lane" onPointerDown={() => setSel(l.id)}>
+              <span aria-hidden className={`absolute inset-x-0 top-1/2 h-[18px] -translate-y-1/2 rounded-[5px] ${sel === l.id ? "k-track-on" : "k-track"}`} style={kStyle("device")} />
+            </div>
+          </div>
+        ))}
+        {/* what everything stands on: the film's background */}
+        <div className={`tl-track !h-7 rounded-md ${bg ? "bg-selected" : ""}`}>
+          <div className="tl-label">
+            <button type="button" onClick={onBackground} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
+              <PaintBucket size={13} aria-hidden className="shrink-0 text-fg-3" />
+              <span className={`truncate ${bg ? "text-fg" : ""}`}>Background</span>
+            </button>
+          </div>
+          <div className="tl-lane cursor-pointer" onPointerDown={onBackground}>
+            <span aria-hidden className="absolute inset-x-0 top-1/2 h-[18px] -translate-y-1/2 rounded-[5px] bg-subtle" />
+          </div>
+        </div>
+        <div ref={headRef} aria-hidden className="tl-head" style={{ left: LABEL, display: "none" }} />
       </div>
     </div>
   )

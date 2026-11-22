@@ -19,7 +19,7 @@ import type { Cut } from "./styles.ts"
 
 const weight = (v: Verdict) => v.findings.reduce((n, f) => n + (f.level === "error" ? 100 : 10), 0)
 /** the scene a finding is about: its own, or the one playing at its moment */
-function sceneOf(f: Flow, x: Finding): number | null {
+export function sceneOf(f: Flow, x: Finding): number | null {
   if (x.scene !== undefined) return x.scene
   if (x.at === undefined) return null
   const at = starts(f)

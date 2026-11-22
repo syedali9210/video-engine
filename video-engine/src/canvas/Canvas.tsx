@@ -3,8 +3,11 @@
 // components dragged in are live pages from the library, so a screen in a phone can be scrolled and tapped.
 // The frame is drawn by the very runtime a site draws it with (public/canvas.js), so what's here is what ships; the
 // editor draws its selection, guides and tools over it. Export hands over the JSON and one script.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
+  House,
+  Plus,
+  X,
   ArrowArcLeft,
   ArrowArcRight,
   ArrowSquareOut,
@@ -16,8 +19,6 @@ import {
   DeviceTablet,
   Devices,
   DownloadSimple,
-  Eye,
-  EyeSlash,
   FrameCorners,
   Hand,
   Image as ImageIcon,
@@ -32,15 +33,13 @@ import {
   Sparkle,
   Square,
   SquaresFour,
-  Stack,
   TextT,
-  SidebarSimple,
   CornersIn,
   CornersOut,
 } from "@phosphor-icons/react"
 import { field } from "../controls"
 import { ANIMS, byId, htmlUrl, withDefaults, type Values } from "../registry"
-import { Button, IconButton, MenuItem, Popover, Segmented, Tip, closePopover, useMedia, type Icon } from "../ui"
+import { Button, IconButton, MenuItem, Popover, Segmented, closePopover, useMedia, type Icon } from "../ui"
 import { AnimPicker, kStyle, tone } from "../studio/Layers"
 import { pack } from "../studio/web"
 import { CanvasInspector, backgroundEffect } from "./CanvasInspector"
@@ -50,7 +49,7 @@ import { loadRuntime, paletteOf, pictureOf, type Mounted } from "./runtime"
 import { TurnBall, TurnReadout, type Axis } from "./TurnBall"
 import { applyLook } from "./looks"
 import { CreateDialog } from "./CreateDialog"
-import { BarBack, BrandRow, KindTile, PanelFoot } from "../shell"
+import { Back, KindTile } from "../shell"
 import { blob, glass, glow, gradient, ring, type CreateCtx } from "./create"
 import { accentsOf, type Look } from "../theme"
 import {
@@ -211,7 +210,7 @@ function fitText(t: TextNode, size: number) {
   return { w: Math.ceil(w + size * 0.15), h: Math.ceil(lines.length * size * 1.15) }
 }
 
-export function CanvasWorkspace({ dark, anim, overrides, switcher, compact, say, foot, create, onCreateShown }: { dark: boolean; anim: string; overrides: Record<string, Values>; switcher?: ReactNode; compact?: boolean; say: (m: string) => void; /** the app's foot under the left panel */ foot?: ReactNode; /** open Create at a kind ("" for all), asked from outside (Home) */ create?: string | null; onCreateShown?: () => void }) {
+export function CanvasWorkspace({ dark, anim, overrides, switcher, compact, say, create, onCreateShown }: { dark: boolean; anim: string; overrides: Record<string, Values>; switcher?: ReactNode; compact?: boolean; say: (m: string) => void; /** the app's foot (no longer shown: the theme and shortcuts are in Settings) */ foot?: ReactNode; /** open Create at a kind ("" for all), asked from outside (Home) */ create?: string | null; onCreateShown?: () => void }) {
   /* ---- the document, with undo ---- */
   const [doc, setDocRaw] = useState<CanvasDoc>(() => loadDoc() ?? productCanvas({ anim, overrides }))
   const docRef = useRef(doc)
@@ -253,6 +252,7 @@ export function CanvasWorkspace({ dark, anim, overrides, switcher, compact, say,
   // the left panel: shown on a roomy window unless hidden, folded on a narrow one unless shown
   const roomy = useMedia("(min-width: 1280px)")
   const [left, setLeft] = useState<boolean | null>(null)
+  const back = useContext(Back)
   // focus: both side panels away, the frame as big as the window allows
   const [focus, setFocus] = useState(false)
   useEffect(() => {
@@ -269,7 +269,6 @@ export function CanvasWorkspace({ dark, anim, overrides, switcher, compact, say,
   const [view, setView] = useState<View>("desktop")
   const [play, setPlay] = useState(!!compact)
   const [onDevices, setOnDevices] = useState(false)
-  const [side, setSide] = useState<"layers" | "assets">("layers")
   const [picker, setPicker] = useState<null | { what: "screen" | "component" | "add"; at?: Pt }>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const editBefore = useRef<CanvasDoc | null>(null)
@@ -915,7 +914,6 @@ export function CanvasWorkspace({ dark, anim, overrides, switcher, compact, say,
   const boxStyle = (b: Box) => ({ left: sx(b.x), top: sy(b.y), width: b.w * vp.zoom, height: b.h * vp.zoom, rotate: b.rot ? `${b.rot}deg` : undefined })
   const editNode = editing ? (doc.layers.find((n) => n.id === editing) as TextNode | undefined) : undefined
 
-  const layerRows = [...doc.layers].reverse()
   const [q, setQ] = useState("")
   const components = ANIMS.filter((a) => a.load && a.category !== "Launch films" && (!q || `${a.name} ${a.category}`.toLowerCase().includes(q.toLowerCase())))
 
@@ -935,32 +933,41 @@ export function CanvasWorkspace({ dark, anim, overrides, switcher, compact, say,
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app">
-      {/* the editor's bar, full width on the ground */}
-        <header className="editor-bar @container @max-[44rem]:grid-cols-[minmax(0,1fr)_auto_auto]">
-          <div className="flex h-10 min-w-0 items-center gap-2 justify-self-start">
-            <span className="flex items-center">
-              <BarBack />
-            </span>
-            <IconButton label={leftShown ? "Hide the panel" : "Show the panel"} expanded={leftShown} onClick={() => (setFocus(false), setLeft(!leftShown))}>
-              <SidebarSimple size={17} />
+      {/* the editor's bar, on the ground: the way back and the canvas as tabs, its layout and history (left); edit or
+          play, every device, focus and Export, the one bright button (right) */}
+        <header className="editor-bar two @container">
+          <div className="flex min-w-0 items-center gap-1">
+            <nav aria-label="Open" className="ed-tabs">
+              {back && (
+                <button type="button" onClick={back.go} className="ed-tab">
+                  <House aria-hidden />
+                  <span className="t">{back.label}</span>
+                </button>
+              )}
+              <span aria-current="page" className="ed-tab">
+                <FrameCorners aria-hidden />
+                <span className="t">{doc.name || "Canvas"}</span>
+              </span>
+            </nav>
+            <IconButton label="A new layout" onClick={() => setCreating(true)}>
+              <Plus size={16} />
             </IconButton>
-            <span className="truncate text-body font-medium">{doc.name}</span>
-            <Segmented<View>
-              size="sm"
-              label="Layout"
-              value={view}
-              onChange={(v) => {
-                setView(v)
-                // the first time on the phone view, a layout to start from
-                if (v === "phone" && !doc.layers.some((n) => n.phone) && doc.layers.length) commit(autoPhone(doc))
-              }}
-              options={[
-                { value: "desktop", label: "Desktop", icon: Monitor },
-                { value: "phone", label: "Phone", icon: DeviceMobile },
-              ]}
-              hideLabels="always"
-            />
-            <span className="hidden items-center @min-[44rem]:flex">
+            <span className="ml-2 hidden items-center gap-1 @min-[44rem]:flex">
+              <Segmented<View>
+                size="sm"
+                label="Layout"
+                value={view}
+                onChange={(v) => {
+                  setView(v)
+                  // the first time on the phone view, a layout to start from
+                  if (v === "phone" && !doc.layers.some((n) => n.phone) && doc.layers.length) commit(autoPhone(doc))
+                }}
+                options={[
+                  { value: "desktop", label: "Desktop", icon: Monitor },
+                  { value: "phone", label: "Phone", icon: DeviceMobile },
+                ]}
+                hideLabels="always"
+              />
               <IconButton size="sm" label="Undo" kbd="Ctrl Z" disabled={!past.current.length} onClick={undo}>
                 <ArrowArcLeft size={15} />
               </IconButton>
@@ -968,10 +975,9 @@ export function CanvasWorkspace({ dark, anim, overrides, switcher, compact, say,
                 <ArrowArcRight size={15} />
               </IconButton>
             </span>
+            {switcher}
           </div>
-          {switcher ?? <span />}
-          <div className="flex min-w-0 items-center justify-end gap-1.5">
-            <span className="flex h-10 items-center gap-1">
+          <div className="flex min-w-0 items-center justify-end gap-1">
             <Segmented<"edit" | "play">
               size="sm"
               label="Mode"
@@ -993,15 +999,10 @@ export function CanvasWorkspace({ dark, anim, overrides, switcher, compact, say,
             <IconButton label={focus ? "Show the panels" : "Focus: hide the panels"} kbd="Ctrl ." active={focus} onClick={() => setFocus(!focus)} tipAlign="end">
               {focus ? <CornersIn size={17} /> : <CornersOut size={17} />}
             </IconButton>
-            </span>
-            <Button onClick={() => setCreating(true)} label="Create">
-              <MagicWand size={15} aria-hidden />
-              <span className="hidden @min-[30rem]:inline">Create</span>
-            </Button>
-            <Button variant="primary" popover="cv-export" label="Export">
-              <DownloadSimple size={15} aria-hidden />
-              <span className="hidden @min-[38rem]:inline">Export</span>
-            </Button>
+            <button type="button" className="btn-bright ml-1" popoverTarget="cv-export">
+              <DownloadSimple size={14} weight="bold" aria-hidden />
+              Export
+            </button>
             <Popover id="cv-export" align="end" label="Export the canvas">
               <ExportPanel
                 doc={doc}
@@ -1014,67 +1015,28 @@ export function CanvasWorkspace({ dark, anim, overrides, switcher, compact, say,
             </Popover>
           </div>
         </header>
-      <div className="flex min-h-0 flex-1">
-      {/* ---- left: the layers, and the assets to drag in, as drawers on a rail (folded away on a narrow window) ---- */}
-      {leftShown && (
-      <aside className="flex w-[300px] shrink-0 overflow-hidden">
-        <nav aria-label="Panels" role="tablist" aria-orientation="vertical" className="rail">
-          {(
-            [
-              { value: "layers", label: "Layers", icon: Stack },
-              { value: "assets", label: "Assets: devices, components, graphics", icon: SquaresFour },
-            ] as const
-          ).map((d) => (
-            <Tip key={d.value} label={d.label} side="right">
-              <button type="button" role="tab" aria-selected={side === d.value} aria-label={d.label} onClick={() => setSide(d.value)} className="rail-item">
-                <d.icon aria-hidden />
-              </button>
-            </Tip>
-          ))}
+      <div className="ed-body relative">
+      {/* ---- left: a rail on the ground, and what to add beside it ---- */}
+      {!focus && (
+        <nav aria-label="Drawers" className="rail">
+          <button type="button" aria-pressed={leftShown} onClick={() => setLeft(!leftShown)} className="rail-item">
+            <Plus aria-hidden />
+            Add
+          </button>
+          <button type="button" onClick={() => setCreating(true)} className="rail-item">
+            <MagicWand aria-hidden />
+            Create
+          </button>
         </nav>
-        <div className="flex min-w-0 flex-1 flex-col bg-panel">
-        <BrandRow />
-        <div className="flex h-14 shrink-0 items-center px-4">
-          <h2 className="panel-title">{side === "layers" ? "Layers" : "Assets"}</h2>
-        </div>
-        {side === "layers" ? (
-          <>
-            <ul role="listbox" aria-label="Layers" aria-multiselectable className="scroll-thin min-h-0 flex-1 space-y-px overflow-y-auto p-2">
-              {!layerRows.length && <li className="px-2 py-3 text-caption text-fg-3">Empty. Draw with the tools below, drag a device or a component in from Assets, or make a whole composition with Create.</li>}
-              {layerRows.map((n) => {
-                const I = KIND_ICON[n.kind]
-                const on = sel.includes(n.id)
-                const hidden = boxOf(n, view).hidden
-                return (
-                  <li key={n.id} role="option" aria-selected={on} className={`group flex h-8 items-center gap-2 rounded-md pl-2 pr-1 ${on ? "bg-sel/15" : hoverId === n.id ? "bg-surface-2" : "hover:bg-surface-2"}`}>
-                    <button type="button" onClick={(e) => setSel(e.shiftKey ? (on ? sel.filter((x) => x !== n.id) : [...sel, n.id]) : [n.id])} onMouseEnter={() => setHoverId(n.id)} onMouseLeave={() => setHoverId(null)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                      <I size={15} aria-hidden className={hidden ? "shrink-0 text-fg-3" : "k-ink shrink-0"} style={kStyle(KIND_TONE[n.kind])} />
-                      <span className={`truncate text-body ${hidden ? "text-fg-3 line-through" : on ? "font-medium text-fg" : "text-fg-2"}`}>{nodeName(n)}</span>
-                    </button>
-                    <span className={on || hidden ? "" : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"}>
-                      <IconButton
-                        size="sm"
-                        label={hidden ? `Show ${nodeName(n)}` : `Hide ${nodeName(n)}${view === "phone" ? " on phones" : ""}`}
-                        onClick={() => nodes((ls) => ls.map((x) => (x.id !== n.id ? x : view === "phone" ? { ...x, phone: { ...x.phone, hidden: !boxOf(x, "phone").hidden } } : { ...x, hidden: !x.hidden })))}
-                      >
-                        {hidden ? <EyeSlash size={14} /> : <Eye size={14} />}
-                      </IconButton>
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
-            <button type="button" onClick={() => setSel([])} aria-pressed={!sel.length} className={`flex h-12 shrink-0 items-center gap-2.5 border-t px-4 text-left ${!sel.length ? "bg-sel/15" : "hover:bg-surface-2"}`}>
-              <span aria-hidden className="h-5 w-5 shrink-0 rounded shadow-[inset_0_0_0_1px_rgb(0_0_0/0.14)]" style={{ background: bake(doc).frame.fill }} />
-              <span className="min-w-0 flex-1">
-                <span className="block text-body font-medium">Frame</span>
-                <span className="block truncate text-micro text-fg-3">
-                  {view === "phone" ? "Phone" : "Desktop"} · {f.w} × {Math.round(f.h)}
-                </span>
-              </span>
+      )}
+      {leftShown && (
+        <aside aria-label="Add to the canvas" className={`ed-panel shrink-0 ${roomy ? "" : "absolute bottom-2 top-0 z-[35] shadow-[var(--shadow-3)]"}`} style={{ width: 296, ...(roomy ? {} : { left: "var(--rail-w)" }) }}>
+          <div className="flex h-12 shrink-0 items-center gap-2 pl-4 pr-2">
+            <h2 className="panel-title mr-auto">Add to the canvas</h2>
+            <button type="button" aria-label="Close the drawer" onClick={() => setLeft(false)} className="grid h-7 w-7 place-items-center rounded-md text-fg-3 transition-colors duration-100 hover:bg-hover hover:text-fg">
+              <X size={14} aria-hidden />
             </button>
-          </>
-        ) : (
+          </div>
           <div className="scroll-thin min-h-0 flex-1 overflow-y-auto p-3">
             <p className="pb-2 text-caption font-medium text-fg-3">Devices · drag one onto the frame</p>
             <div className="grid grid-cols-2 gap-2">
@@ -1147,14 +1109,11 @@ export function CanvasWorkspace({ dark, anim, overrides, switcher, compact, say,
               ))}
             </ul>
           </div>
-        )}
-        <PanelFoot info={`${doc.layers.length} ${doc.layers.length === 1 ? "layer" : "layers"}`}>{foot}</PanelFoot>
-        </div>
-      </aside>
+        </aside>
       )}
 
       {/* ---- middle: the canvas ---- */}
-      <main aria-label="Canvas" className="@container relative flex min-w-0 flex-1 flex-col">
+      <main aria-label="Canvas" className={`@container relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl ${focus ? "ml-2" : ""}`}>
 
         <div
           ref={vpEl}
@@ -1450,8 +1409,8 @@ export function CanvasWorkspace({ dark, anim, overrides, switcher, compact, say,
 
       {/* ---- right: the picked layer, or the frame ---- */}
       {!focus && (
-      <aside aria-label="Inspector" className="flex w-[272px] shrink-0 flex-col overflow-hidden bg-panel xl:w-[var(--inspector-w)]">
-        <div className="flex h-14 shrink-0 items-center gap-2 pl-4 pr-2.5">
+      <aside aria-label="Inspector" className="flex w-[272px] shrink-0 flex-col overflow-hidden rounded-xl bg-panel xl:w-[var(--inspector-w)]">
+        <div className="flex h-12 shrink-0 items-center gap-2 pl-4 pr-2.5">
           {single && (() => {
             const I = KIND_ICON[single.kind]
             return (

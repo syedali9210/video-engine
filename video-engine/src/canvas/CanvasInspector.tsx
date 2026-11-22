@@ -18,6 +18,7 @@ import { CaseSwatches, LookPicker } from "../LookPicker"
 import type { Look } from "../theme"
 import { FINISHES } from "../studio/finishes"
 import { FACES } from "../studio/faces"
+import { nodeName } from "./Canvas"
 
 type Props = {
   doc: CanvasDoc
@@ -82,11 +83,28 @@ function FramePanel({ doc, view, setDoc, layoutPhone, select, addBackground, rem
   const bg = backgroundEffect(doc)
   const preset = FRAMES.find((x) => x.w === f.w && x.h === f.h)?.id ?? "custom"
   const main = doc.layers.find((n): n is DeviceNode => n.kind === "device")
+  // what's hidden can't be clicked on the canvas: it's listed here, to show again
+  const hidden = doc.layers.filter((n) => boxOf(n, view).hidden)
+  const show = (id: string) => setDoc((d) => ({ ...d, layers: d.layers.map((n) => (n.id !== id ? n : view === "phone" ? { ...n, phone: { ...n.phone, hidden: false } } : { ...n, hidden: false })) }))
   return (
     <div>
       <Section title="Canvas">
         <input aria-label="Name" value={doc.name} onChange={(e) => setDoc((d) => ({ ...d, name: e.target.value.slice(0, 80) }))} className={`${field} h-8 w-full px-2.5 text-body`} />
       </Section>
+      {hidden.length > 0 && (
+        <Section title="Hidden" aside={view === "phone" ? "on phones" : undefined}>
+          <ul className="space-y-0.5">
+            {hidden.map((n) => (
+              <li key={n.id} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-body text-fg-3">{nodeName(n)}</span>
+                <button type="button" onClick={() => (show(n.id), select(n.id))} className="rounded-md px-2 py-1 text-caption font-medium text-fg-2 transition-colors duration-100 hover:bg-hover hover:text-fg">
+                  Show
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
       <Section title="Look" aside={anchors.length ? "matched to the screen" : undefined}>
         <LookPicker
           anchors={anchors}

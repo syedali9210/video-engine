@@ -207,7 +207,7 @@
   --bar-h: 48px;
   /* the editor: the transport under the stage, a track on the timeline, the ruler over the tracks */
   --transport-h: 44px;
-  --track-h: 34px;
+  --track-h: 40px;
   --ruler-h: 22px;
   /* a choice that's picked: ink and a short line under it */
   --option-mark-h: 2px;
