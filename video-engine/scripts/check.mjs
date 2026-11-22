@@ -944,13 +944,22 @@ function Nav() { return <nav><a href="/">Home</a><a href="/t">Traces</a></nav> }
   const hue = lch("#3d5afe").h;
   for (const c of backdropColors("#3d5afe", true)) assert.ok(Math.abs(((lch(c).h - hue + 540) % 360) - 180) <= TASTE.hues, c);
   assert.equal(backdropFor({ accent: "#3d5afe", dark: true, style: "kinetic", words: "a developer API", seed: 0 }).kind, "grid");
-  // shots: every angle within the camera's bounds; a still scene takes one, and not the one before
+  // the camera's angles: all within its bounds
   for (const a of Object.values(ANGLES)) assert.ok(Math.abs(a.rx) <= TASTE.camera.rx && Math.abs(a.ry) <= TASTE.camera.ry && Math.abs(a.rz) <= TASTE.camera.rz);
-  const s1 = shotFor("words", STYLES.soft, 0);
-  assert.ok(s1 && shotFor("words", STYLES.soft, 0, s1, [s1.angle]).angle !== s1.angle);
-  // no angle twice in a film, product scenes' own cameras included
-  const seenAs = g.angles.filter(Boolean);
-  assert.equal(new Set(seenAs).size, seenAs.length, seenAs.join());
+  // the camera gate: words and drawn pictures square (and square on screen), the product at an angle, nothing rolled
+  assert.deepEqual(g.angles.map((a, i) => (g.plan[i].square ? "square" : a)), ["square", "square", g.angles[2], "square", "square"]);
+  assert.ok(g.angles[2] !== "front");
+  const { camAt: camAt2 } = await import("../src/studio/graph.ts");
+  for (const [i, s] of f.scenes.entries()) {
+    if (!g.plan[i].square) continue;
+    const S = f.scenes.slice(0, i).reduce((n, x) => n + x.dur, 0);
+    for (let t = S + 0.4; t < S + s.dur - 0.4; t += 0.2) {
+      const v = camAt2(g.cam, t, undefined, g.lag, g.square);
+      assert.ok(Math.abs(v.rx) < 0.25 && Math.abs(v.ry) < 0.25 && v.rz === 0, `${s.kind} turned at ${t.toFixed(2)}`);
+    }
+  }
+  // words are never turned: not a variant, not a chip, not a card settling
+  for (const e of g.els) if (["text", "chip", "card"].includes(e.kind)) assert.ok(e.keys.every((k) => !k.rot && !k.tx && !k.ty), e.id);
   // a gradient is one family: no composed field's colour turns far from the brand's hue (a blue brand's never goes pink)
   const { composedField } = await import("../src/studio/field.ts");
   for (const acc of ["#3d5afe", "#e5484d", "#30a46c"])
@@ -959,8 +968,8 @@ function Nav() { return <nav><a href="/">Home</a><a href="/t">Traces</a></nav> }
         const l = lch(b.color);
         if (l.c > 0.03) assert.ok(Math.abs(((l.h - lch(acc).h + 540) % 360) - 180) <= TASTE.hues, `${acc} ${variant} ${b.role} ${b.color}`);
       }
-  const ks = shotKeys(STYLES.kinetic, 1, 3, { x: 960, y: 540, z: 1 }, { angle: "dutchL", move: "roll" });
-  assert.ok(ks[0].rz < 0 && Math.abs(ks[1].rz) < Math.abs(ks[0].rz));
+  const ks = shotKeys(STYLES.kinetic, 1, 3, { x: 960, y: 540, z: 1 }, { angle: "front", move: "push" });
+  assert.ok(ks[0].rx === 0 && ks[0].ry === 0 && ks[1].z > ks[0].z);
   // the assembly: rows top to bottom, left to right; the title typed first; the button asked for pressed last
   const rows = rowsOf(parts);
   assert.deepEqual(rows.map((r) => r.parts.map((p) => p.id)), [[0], [1], [2, 3], [4, 5], [6]]);
@@ -1016,6 +1025,56 @@ function Nav() { return <nav><a href="/">Home</a><a href="/t">Traces</a></nav> }
   assert.deepEqual(a.acts.map((x) => x.kind), ["dots", "bars", "numbers", ...(a.acts.length > 3 ? ["dashes"] : [])]);
   assert.equal(geometryFor({ accent: "#3d5afe", seed: 3, t0: 0, dur: 4, reveal: ["that's", "why"] }).acts.at(-1).kind, "fill");
   assert.equal(lengthOf(mographFor({ accent: "#3d5afe", seed: 2, t0: 0, dur: 3, words: ["a"] })), lengthOf(mographFor({ accent: "#3d5afe", seed: 2, t0: 0, dur: 30, words: ["a"] })));
+}
+
+// the decision gates: text never turned, the camera square except on the product (one side per product, all film),
+// every shape a moving gradient in one family; and gate switching
+{
+  const { cameraPlan, ramps, spanOf, TEXT_KINDS } = await import("../src/studio/decide.ts");
+  const { steer } = await import("../src/studio/steer.ts");
+  const { compose, review } = await import("../src/studio/compose.ts");
+  const { fitted, SOFT_MORPH } = await import("../src/studio/flow.ts");
+  const { geometryFor } = await import("../src/studio/engines.ts");
+  // the camera: square on words and pictures, the opening and the end square; a product keeps its side all film
+  const kinds = ["words", "component", "words", "component", "tour", "engine", "end"].map((kind) => ({ kind }));
+  const plan = cameraPlan(kinds, 1);
+  assert.deepEqual(plan.map((d) => d.square), [true, false, true, false, false, true, true]);
+  assert.equal(plan[1].angle, plan[3].angle, "the same product from the same side");
+  assert.notEqual(plan[4].angle, plan[1].angle, "a new kind of product: the mirror");
+  assert.ok(plan.every((d) => d.why.length > 5));
+  // colour: two ramps, each one family, deep to bright
+  for (const a of ["#1d63ff", "#e5484d", "#30a46c", "#f5a623"]) {
+    const r = ramps(a);
+    assert.ok(spanOf(r.hero) <= 40.5 && spanOf(r.data) <= 40.5, a);
+  }
+  // geometry: no flat colour anywhere in its spec; its acts take the measured times
+  const g1 = geometryFor({ accent: "#1d63ff", seed: 2, t0: 0, dur: 9, numbers: ["-$14.50", "-$23.90"] });
+  assert.ok(g1.hero.length >= 3 && g1.data.length >= 3 && !("warm" in g1));
+  assert.ok(Math.abs(g1.acts[0].dur - 1.08) < 1e-6 && Math.abs(g1.acts[1].dur - 0.9) < 1e-6 && Math.abs(g1.acts[2].dur - 2.77) < 1e-6);
+  // a film in the deconstruct style: lines typed, swiped, popped, never turned; only the product angled
+  const f = { name: "Probe", accent: "#1d63ff", pace: SOFT_MORPH, motion: "deconstruct", scenes: [
+    { kind: "words", text: "build something people love", dur: 1, ground: { tone: "white" } },
+    { kind: "words", text: "but launching it takes weeks", dur: 1, ground: { tone: "white" } },
+    { kind: "engine", engine: "geometry", reveal: ["that's", "why"], dur: 1, ground: { tone: "white" } },
+    { kind: "tour", media: "image:/x.png", aspect: 1.6, dur: 1, ground: { tone: "dark" } },
+    { kind: "words", text: "Your launch film, in minutes", dur: 1, ground: { tone: "white" } },
+    { kind: "end", lead: "launch it", tail: "today", name: "Probe", dur: 1, ground: { tone: "field", variant: "diagonal" } },
+  ] };
+  const r = steer(f);
+  assert.ok(r.verdict.pass, r.verdict.findings.map((x) => x.text).join("; "));
+  const g = compose(r.flow);
+  assert.deepEqual(g.choices.variants.slice(0, 2), ["type", "swipe"]);
+  for (const e of g.els) if (TEXT_KINDS.has(e.kind)) assert.ok(e.keys.every((k) => !k.rot && !k.tx && !k.ty), e.id);
+  assert.ok(!g.grounds.some((x) => x.g.motion), "the deconstruct style's words stand on plain paper");
+  // gate switching: a scene cut too short by hand is given its time back
+  const short = { ...fitted(f), scenes: fitted(f).scenes.map((s, i) => (i === 0 ? { ...s, dur: 0.6 } : s)) };
+  assert.ok(!review(short).verdict.pass);
+  const fixed = steer(short);
+  assert.ok(fixed.verdict.pass && fixed.flow.scenes[0].dur > 0.6, fixed.log.join(" / "));
+  // three snaps forced by hand: the third is refused where the cut is decided, so no film ever has three alike
+  const forced = { ...r.flow, style: { ...(r.flow.style ?? {}), transitions: [null, "snap", "snap", "snap", null, null] } };
+  const ts = compose(forced).choices.transitions;
+  assert.ok(ts[1] === "snap" && ts[2] === "snap" && ts[3] !== "snap", ts.join());
 }
 
 console.log("check: ok");

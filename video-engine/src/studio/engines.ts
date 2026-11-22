@@ -20,6 +20,8 @@
 // The colours come from the brand: dither and mograph in its own family; a cartoon's flat triad turns round the wheel
 // from it (the way a cartoon's flat palette does). Pure: no DOM.
 import { hex, lch } from "../theme.ts"
+import { ramps, type Ramp } from "./decide.ts"
+import { MEASURED } from "./styles.ts"
 
 export type DitherSubject = "butterfly" | "flower" | "orb" | "ripple"
 export type CartoonSubject = "flower" | "blob" | "doodles"
@@ -30,7 +32,8 @@ export type DitherSpec = { engine: "dither"; subject: DitherSubject; ink: string
 export type CartoonItem = { kind: "card" | "flower" | "blob"; x: number; y: number; w: number; h: number; fill: number; petals: number; at: number; turn: number }
 export type CartoonSpec = { engine: "cartoon"; subject: CartoonSubject; ground: string; lines: string; pattern: "rings" | "stripes"; ink: string; fills: string[]; t0: number; dur: number; seed: number; items: CartoonItem[]; ring: [number, number]; slope: number; petals: number; wobble: number }
 export type MographPanel = { fill: string; to?: string; src?: string; shape: Shape; label?: string }
-export type MographSpec = { engine: "mograph"; beats: { at: number; widths: number[]; panels: MographPanel[]; press?: number; select?: number }[]; shapeInk: string; t0: number; dur: number; seed: number }
+/** `hero`: the ramp its shapes' moving gradients are drawn from (never a flat shape) */
+export type MographSpec = { engine: "mograph"; beats: { at: number; widths: number[]; panels: MographPanel[]; press?: number; select?: number }[]; shapeInk: string; hero: Ramp; t0: number; dur: number; seed: number }
 export type SatinSpec = { engine: "satin"; accent: string; dark?: boolean }
 /** a geometry act: what, when, for how long, and what it carries */
 export type GeoAct =
@@ -40,7 +43,9 @@ export type GeoAct =
   | { kind: "dashes"; at: number; dur: number; n: number }
   | { kind: "glyphs"; at: number; dur: number; phrase: string; n: number }
   | { kind: "fill"; at: number; dur: number; lead: string; tail: string }
-export type GeometrySpec = { engine: "geometry"; acts: GeoAct[]; warm: [string, string]; cool: [string, string]; ink: string; paper: string; t0: number; dur: number; seed: number }
+/** `hero` and `data`: the two ramps every shape's moving gradient is drawn from (decide.ts ramps): the brand's, and the
+    accent for data; never a flat fill */
+export type GeometrySpec = { engine: "geometry"; acts: GeoAct[]; hero: Ramp; data: Ramp; ink: string; paper: string; t0: number; dur: number; seed: number }
 export type EngineSpec = DitherSpec | CartoonSpec | MographSpec | SatinSpec | EmbedSpec | GeometrySpec
 export type Slot = { spec: Exclude<EngineSpec, EmbedSpec>; x: number; y: number; w: number; h: number; at: number }
 /** a seeded random sequence (mulberry32): the same seed, the same draw */
@@ -181,7 +186,7 @@ export function mographFor(o: { accent: string; seed: number; t0: number; dur: n
     const ps = panels.map((p, x) => ({ ...p, ...(x === focus && label ? { label, shape: "none" as Shape } : {}) }))
     beats.push({ at: o.t0 + b * step, widths, panels: ps, ...(label ? { press: focus } : b % 2 ? { select: focus } : {}) })
   }
-  return { engine: "mograph", beats, shapeInk: hex({ l: 0.95, c: 0.03, h: h + 30 }), t0: o.t0, dur: o.dur, seed: o.seed }
+  return { engine: "mograph", beats, shapeInk: hex({ l: 0.95, c: 0.03, h: h + 30 }), hero: ramps(o.accent).hero, t0: o.t0, dur: o.dur, seed: o.seed }
 }
 
 /** engines in frames of a style: laid out by how many there are, arriving one after another */
@@ -205,6 +210,18 @@ export function embedFor(o: { slots: Exclude<EngineSpec, EmbedSpec>[]; layout?: 
   return { engine: "embed", layout, style: o.style ?? "glass", slots, t0: o.t0, dur: o.dur }
 }
 
+/** whether an engine's picture ends by emptying or filling the frame (its last act leaves, or covers it): nothing is
+    left to read, so the cut follows at once (the reference cuts on the leaving move) */
+export const endsOnExit = (s: EngineSpec) => s.engine === "geometry" && ["numbers", "fill", "bars", "dashes"].includes(s.acts[s.acts.length - 1]?.kind)
+
+/** when an engine's picture is moving (s, absolute): what the judge counts as motion; a finished act holding is not */
+export function busyOf(s: EngineSpec): [number, number][] {
+  if (s.engine === "geometry") return s.acts.map((a) => [a.at, a.at + (a.kind === "glyphs" ? 0.6 + a.phrase.length / MEASURED.typeCps : a.dur)])
+  if (s.engine === "embed") return s.slots.flatMap((x) => busyOf(x.spec))
+  if (s.engine === "satin") return [[-1e9, 1e9]]
+  return [[s.t0, s.t0 + lengthOf(s)]]
+}
+
 /** how long an engine takes to play its own animation (s) */
 export const lengthOf = (s: EngineSpec): number => (s.engine === "satin" ? 0 : s.engine === "geometry" ? Math.max(...s.acts.map((a) => a.at + a.dur)) - s.t0 : s.engine === "mograph" ? s.beats.length * 1.1 + 0.6 : s.engine === "embed" ? 0.22 * s.slots.length + Math.max(0, ...s.slots.map((x) => lengthOf(x.spec))) : s.engine === "dither" ? 2.6 : 2.8)
 
@@ -220,11 +237,13 @@ export function geometryFor(o: { accent: string; seed: number; t0: number; dur: 
   // (seconds each act takes in the reference)
   type Want = { kind: GeoAct["kind"]; weight: number }
   const want: Want[] = []
-  if (words[0] && !nums.length && !o.reveal) want.push({ kind: "glyphs", weight: 1.6 + Math.min(1, (words[0].length ?? 0) / 30) })
-  if (nums.length) want.push({ kind: "dots", weight: 1.3 }, { kind: "bars", weight: 1.7 }, { kind: "numbers", weight: 2 + nums.length * 0.25 })
-  if (!o.reveal && (!nums.length || r() < 0.5)) want.push({ kind: "dashes", weight: 1.2 })
-  if (o.reveal) want.push({ kind: "fill", weight: 2 })
-  if (!want.length) want.push({ kind: "dashes", weight: 1.2 }, { kind: "glyphs", weight: 1.8 })
+  // each act its measured time (styles.ts MEASURED): the move, a short hold where the reference holds, the way out
+  const M = MEASURED
+  if (words[0] && !nums.length && !o.reveal) want.push({ kind: "glyphs", weight: 0.6 + words[0].length / M.typeCps + 0.35 })
+  if (nums.length) want.push({ kind: "dots", weight: M.dotsSpread + 0.25 }, { kind: "bars", weight: M.barsIn + M.barsHold + M.barsOut }, { kind: "numbers", weight: M.figuresIn + M.figuresHold + M.figuresOut })
+  if (!o.reveal && !nums.length) want.push({ kind: "dashes", weight: M.dashes * 2.2 })
+  if (o.reveal) want.push({ kind: "fill", weight: M.blobGrow + M.blobHold + M.fill })
+  if (!want.length) want.push({ kind: "dashes", weight: M.dashes * 2.2 }, { kind: "glyphs", weight: 1.8 })
   let at = o.t0
   const n = Math.max(6, Math.min(14, nums.length ? nums.length * 3 + 3 : 9 + Math.floor(r() * 4)))
   // bar heights from the numbers (their size, scaled), else a profile that falls away
@@ -253,11 +272,11 @@ export function geometryFor(o: { accent: string; seed: number; t0: number; dur: 
   return {
     engine: "geometry",
     acts,
-    // (rich two-tone gradients, the reference's: deep and saturated into light, turning a little round the wheel)
-    warm: [hex({ l: 0.6, c: 0.22, h: h + 6 }), hex({ l: 0.8, c: 0.17, h: h + 38 })],
-    cool: [hex({ l: 0.55, c: 0.22, h }), hex({ l: 0.8, c: 0.13, h: h - 16 })],
-    ink: hex({ l: 0.2, c: 0.02, h }),
-    paper: hex({ l: 0.975, c: 0.004, h }),
+    // the two ramps (the brand's for the hero: the dot, the fill, the dashes; the accent for data: dots, bars)
+    ...(() => {
+      const rp = ramps(o.accent)
+      return { hero: rp.hero, data: rp.data, ink: rp.ink, paper: rp.paper }
+    })(),
     t0: o.t0,
     dur: o.dur,
     seed: o.seed,

@@ -10,7 +10,8 @@
 //                geometry fills or bars
 //   tone         bold: glitch, chroma, snap, bars; calm: dissolve, ink, blur; bright: radial, sweep, fill; a warm
 //                brand's reveal can burn
-//   the style    its signature cuts weigh in (its first most); a soft style (one that leads with a morph) never
+//   the style    its signature cuts weigh in (its first most); a style of cuts cuts on motion wherever the ground
+//                stays; a soft style (one that leads with a morph) never
 //                cuts hard (snap, dot, wipe, glitch, chroma, bars, flash)
 //   variety      never the same cut as the one before; never three alike running (guardrails.ts); morph excepted
 // Each is drawn by the generator's joins (compose.ts): covers (a disc, soft or inky, bars), crossings (blur, dissolve,
@@ -95,9 +96,12 @@ export function scores(p: Pair, c: Ctx): Record<Cut, number> {
     // tone: how much energy the cut carries against how much the film has
     const want = c.tone === "bold" ? 0.85 : c.tone === "calm" ? 0.2 : 0.5
     s += 2 - 3 * Math.abs(e.energy - want)
-    // the style's signature cuts
+    // the style's signature cuts; a style that cuts on motion (its first cut a snap: the deconstruct reference's)
+    // cuts wherever the ground stays: the scenes' own moves are the transition
     const k = c.cuts.indexOf(name)
     if (k >= 0) s += Math.max(0, 2 - k * 0.6)
+    const own = ["dither", "cartoon", "mograph"].some((x) => x === fe || x === te)
+    if (c.cuts[0] === "snap" && !p.differ && name === "snap" && !own) s += 3
     // variety (a shape handed on is exempt: continuity is the point, however many times running)
     if (name === last && name !== "morph") s -= 4
     if (name === last && name === last2 && name !== "morph") s = -Infinity

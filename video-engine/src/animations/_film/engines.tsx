@@ -2,6 +2,8 @@
 // them in styled frames. Each fills the box it's given and is a pure function of the clock (frame-exact for export).
 import { useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import { rng, type CartoonSpec, type DitherSpec, type EmbedSpec, type EngineSpec, type GeometrySpec, type MographSpec, type Shape } from "../../studio/engines";
+import { SWEEP, along } from "../../studio/decide";
+import { MEASURED } from "../../studio/styles";
 import { satinField } from "../../studio/field";
 import { SatinView } from "./satin";
 
@@ -227,28 +229,46 @@ export function CartoonView({ s, t }: { s: CartoonSpec; t: number }) {
 
 /* ---------------- motion graphics in panels ---------------- */
 
-function ShapeIn({ shape, ink, u }: { shape: Shape; ink: string; u: number }) {
+/** a shape in a panel, popping in, filled with a moving gradient (the light end of the brand's ramp on a dark panel, the
+    deep end on a light one): never a flat shape */
+function ShapeIn({ shape, ramp, u, t, phase, id }: { shape: Shape; ramp: string[]; u: number; t: number; phase: number; id: string }) {
   const s = back(u);
   const box: CSSProperties = { position: "absolute", left: "50%", top: "50%", transform: `translate(-50%, -50%) scale(${s.toFixed(3)})`, opacity: Math.min(1, u * 2) };
+  const ang = 40 + 16 * Math.sin(0.45 * t + phase);
+  const css = (a: number, b: number) => `linear-gradient(${ang.toFixed(1)}deg, ${along(ramp, a)}, ${along(ramp, b)})`;
+  const k = 0.5 + 0.5 * Math.sin(2 * Math.PI * 0.32 * t - phase);
+  const grad = (
+    <defs>
+      <MovingGradient id={id} ramp={ramp} t={t} phase={phase} span={0.75} />
+    </defs>
+  );
   if (shape === "flower")
     return (
       <svg viewBox="-100 -100 200 200" style={{ ...box, width: "62%", maxWidth: 200 }}>
-        <path d={flowerPath(0, 0, 90, 8, 0, 1)} fill={ink} transform={`rotate(${(u * 40).toFixed(1)})`} />
+        {grad}
+        <path d={flowerPath(0, 0, 90, 8, 0, 1)} fill={`url(#${id})`} transform={`rotate(${(u * 40).toFixed(1)})`} />
       </svg>
     );
   if (shape === "moons")
     return (
       <svg viewBox="0 0 200 120" style={{ ...box, width: "70%", maxWidth: 240 }}>
-        <path d="M60 0 A60 60 0 0 0 60 120 Z M120 0 A60 60 0 0 0 120 120 Z M180 0 A60 60 0 0 0 180 120 Z" fill={ink} />
+        {grad}
+        <path d="M60 0 A60 60 0 0 0 60 120 Z M120 0 A60 60 0 0 0 120 120 Z M180 0 A60 60 0 0 0 180 120 Z" fill={`url(#${id})`} />
       </svg>
     );
   if (shape === "question")
     return (
-      <div style={{ ...box, width: 150, height: 150, background: "rgba(0,0,0,0.28)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: '"Geist", system-ui, sans-serif', fontWeight: 700, fontSize: 96, boxShadow: "0 10px 30px rgba(0,0,0,0.18)" }}>?</div>
+      <div style={{ ...box, width: 150, height: 150, background: css(0.1 + k * 0.3, 0.5 + k * 0.3), color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: '"Geist", system-ui, sans-serif', fontWeight: 700, fontSize: 96, boxShadow: "0 10px 30px rgba(0,0,0,0.18)" }}>?</div>
     );
-  if (shape === "circle") return <div style={{ ...box, width: 220, height: 220, borderRadius: "50%", background: ink }} />;
+  if (shape === "circle") return <div style={{ ...box, width: 220, height: 220, borderRadius: "50%", background: css(k * 0.35, 0.55 + k * 0.45) }} />;
   return null;
 }
+
+/** a panel dark enough that its shape should lead with the ramp's light end */
+const darkOf = (c: string) => {
+  const [r, g, b] = rgb(c);
+  return (r * 299 + g * 587 + b * 114) / 1000 < 115;
+};
 
 export function MographView({ s, t, w, h }: { s: MographSpec; t: number; w: number; h: number }) {
   // the beat we're in, and how far the change into it has gone (0.6 s, strong at both ends)
@@ -274,7 +294,7 @@ export function MographView({ s, t, w, h }: { s: MographSpec; t: number; w: numb
         const sel = cur.select === j ? ease((t - cur.at - 0.6) / 0.35) : 0;
         return (
           <div key={j} style={{ position: "absolute", left, top: 0, width: pw, height: h, background: bg, overflow: "hidden" }}>
-            <ShapeIn shape={p.shape} ink={s.shapeInk} u={into} />
+            <ShapeIn shape={p.shape} ramp={darkOf(p.fill) || p.src ? [...s.hero].reverse() : s.hero} u={into} t={t} phase={j * 0.8} id={`mg${s.seed}_${i}_${j}`} />
             {p.label && (
               <div style={{ position: "absolute", left: "50%", top: "50%", transform: `translate(-50%, -50%) scale(${(1 - 0.05 * pressK).toFixed(3)})`, background: "#fff", color: "#111", padding: "14px 22px", fontFamily: '"Instrument Serif", Georgia, serif', fontSize: 40, whiteSpace: "nowrap", opacity: Math.min(1, into * 2), boxShadow: "0 8px 24px rgba(0,0,0,0.12)" }}>
                 {p.label.slice(0, Math.ceil(p.label.length * Math.min(1, into * 1.6)))} →
@@ -288,149 +308,185 @@ export function MographView({ s, t, w, h }: { s: MographSpec; t: number; w: numb
   );
 }
 
-/* ---------------- geometry (the deconstruct film's moves) ---------------- */
+/* ---------------- geometry (the deconstruct film's moves, as measured) ---------------- */
 
 const SANS = '"Geist", "Inter", system-ui, sans-serif';
-/** an odometer digit: rolling through the digits before it lands on its own */
-function roll(target: string, u: number, salt: number) {
-  return [...target].map((ch, i) => {
-    if (!/\d/.test(ch)) return ch;
-    const land = Math.min(1, Math.max(0, u * 1.4 - i * 0.08));
-    if (land >= 1) return ch;
-    return String((Number(ch) + Math.floor((1 - land) * 17) + salt) % 10);
-  }).join("");
+const c01 = (u: number) => Math.max(0, Math.min(1, u));
+/** the measured curves (styles.ts MEASURED says which move took which) */
+const EZ = {
+  outQuint: (u: number) => 1 - (1 - c01(u)) ** 5,
+  outQuad: (u: number) => 1 - (1 - c01(u)) ** 2,
+  inCubic: (u: number) => c01(u) ** 3,
+  inQuad: (u: number) => c01(u) ** 2,
+  inOutCubic: (u: number) => {
+    const x = c01(u);
+    return x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2;
+  },
+};
+
+/** A moving gradient: a diagonal through a stretch of a ramp, the stretch sliding with time and with where the shape
+    is (`phase`: a wave along a row), the diagonal turning slowly. Every shape is filled with one; none is flat. */
+export function MovingGradient({ id, ramp, t, phase = 0, angle = 40, speed = 0.32, span = 0.7 }: { id: string; ramp: string[]; t: number; phase?: number; angle?: number; speed?: number; span?: number }) {
+  const u = 0.5 + 0.5 * Math.sin(2 * Math.PI * speed * t - phase);
+  const a = (1 - span) * u;
+  const ang = angle + 16 * Math.sin(0.45 * t + phase * 0.7);
+  return (
+    <linearGradient id={id} x1="0" y1="0" x2="1" y2="1" gradientTransform={`rotate(${ang.toFixed(2)} 0.5 0.5)`}>
+      <stop offset="0" stopColor={along(ramp, a)} />
+      <stop offset="0.5" stopColor={along(ramp, a + span / 2)} />
+      <stop offset="1" stopColor={along(ramp, a + span)} />
+    </linearGradient>
+  );
+}
+/** a squircle (the reference's blob), breathing a little */
+function squircle(cx: number, cy: number, R: number, t: number) {
+  let d = "";
+  for (let j = 0; j <= 72; j++) {
+    const th = (j / 72) * Math.PI * 2;
+    const c = Math.cos(th);
+    const s = Math.sin(th);
+    const k = 1 / Math.pow(Math.abs(c) ** 4 + Math.abs(s) ** 4, 0.25);
+    const r = R * k * 0.92 * (1 + 0.03 * Math.sin(3 * th + t * 1.6));
+    d += `${j ? "L" : "M"}${(cx + c * r).toFixed(1)},${(cy + s * r).toFixed(1)}`;
+  }
+  return d + "Z";
 }
 
 export function GeometryView({ s, t }: { s: GeometrySpec; t: number }) {
   const W = 1920;
   const H = 1080;
+  const M = MEASURED;
   const r = rng(s.seed + 3);
+  const defs: ReactNode[] = [];
   const parts: ReactNode[] = [];
   const act = s.acts.find((a) => t >= a.at && t < a.at + a.dur) ?? (t >= s.t0 ? s.acts[s.acts.length - 1] : null);
   const gid = `geo${s.seed}`;
-  const gap = 2.9;
   if (act) {
-    const u = Math.max(0, Math.min(1, (t - act.at) / act.dur));
+    const tt = t - act.at;
+    // the dots: sized and spaced as measured (a diameter of 0.066 of the frame, 0.08 apart), a tight cluster spreading
+    // into the row on an ease-out (0.83 s, quint) and drifting on; each its own gradient, the phase travelling along
     if (act.kind === "dots" || act.kind === "bars") {
-      // the dots: a tight cluster spreading into an even row that runs on past the frame; then each stretching
-      // down from a top line into a bar its own height, and the bars drawing back up and away
-      const n = act.n;
-      const R = 30;
-      const spread = act.kind === "dots" ? ease(u / 0.55) : 1;
-      const pitch = R * (0.7 + (gap - 0.7) * spread);
-      const drift = act.kind === "dots" ? -u * 60 : -60 - u * 40;
-      const y0 = H * (act.kind === "dots" ? act.y : 0.5);
-      for (let i = 0; i < n; i++) {
-        const x = W / 2 + (i - (n - 1) / 2) * pitch + drift;
-        const c = i % 2 ? `url(#${gid}w1)` : `url(#${gid}w0)`;
-        if (act.kind === "dots") parts.push(<circle key={i} cx={x} cy={y0} r={R} fill={c} />);
-        else {
-          const hgt = (act as { heights: number[] }).heights[i] * H * 0.62;
-          const grow = ease((u - i * 0.025) / 0.35);
-          const back = ease((u - 0.62 - i * 0.02) / 0.3);
-          const top = y0 - R - (y0 - R) * grow;
-          const bottom = y0 + R + (hgt - R) * grow - (y0 + R + hgt) * back;
-          parts.push(<rect key={i} x={x - R} y={Math.min(top, bottom - 2 * R)} width={R * 2} height={Math.max(2 * R, bottom - top)} rx={R * (1 - grow)} fill={`url(#${gid}bar)`} />);
+      const n = Math.max(act.n, 14);
+      const R = 0.033 * W;
+      const pitch = 0.08 * W;
+      const spread = act.kind === "dots" ? EZ.outQuint(tt / M.dotsSpread) : 1;
+      const pop = act.kind === "dots" ? EZ.outQuint(tt / 0.18) : 1;
+      const drift = act.kind === "dots" ? -tt * 40 : -M.dotsSpread * 40 - tt * 60;
+      const xOf = (i: number) => W / 2 + (i - (n - 1) / 2) * pitch * (0.22 + 0.78 * spread) + drift;
+      // (a window of the ramp, not all of it, so neighbours sit at different points between its ends: the reference's
+      // dots and bars alternate orange and yellow along the row, the alternation travelling)
+      for (let i = 0; i < n; i++) defs.push(<MovingGradient key={`d${i}`} id={`${gid}d${i}`} ramp={s.data} t={t} phase={i * 1.1} span={0.6} />);
+      if (act.kind === "dots") {
+        for (let i = 0; i < n; i++) parts.push(<circle key={i} cx={xOf(i)} cy={H * 0.51} r={R * pop} fill={`url(#${gid}d${i})`} />);
+      } else {
+        // the bars: each dot stretching into its bar of a diagonal staircase (the first few hanging from the top, the
+        // rest stepping down), in 0.27 s accelerating; held, the band drifting; then drawn back up in 0.33 s
+        const grow = (i: number) => EZ.inQuad((tt - i * 0.012) / M.barsIn);
+        const back = (i: number) => EZ.inOutCubic((tt - M.barsIn - M.barsHold - i * 0.01) / M.barsOut);
+        const band = tt * 70;
+        for (let i = 0; i < n; i++) {
+          const x = xOf(i);
+          const top = Math.max(0, (i - 5) * 0.075 * H) + band * 0.4;
+          const bottom = 0.18 * H + i * 0.085 * H + band;
+          const g = grow(i);
+          const y0 = H * 0.51 - R + (top - (H * 0.51 - R)) * g;
+          const y1base = H * 0.51 + R + (bottom - (H * 0.51 + R)) * g;
+          const y1 = y1base - (y1base - y0) * back(i);
+          if (y1 - y0 < 1) continue;
+          const rr = Math.max(8, R * (1 - g));
+          parts.push(<rect key={i} x={x - R} y={y0} width={R * 2} height={Math.max(2, y1 - y0)} rx={Math.min(rr, (y1 - y0) / 2)} fill={`url(#${gid}d${i})`} />);
         }
       }
     } else if (act.kind === "numbers") {
-      // the figures in a column off the right edge, rolling up and settling, a star and the words swapping beside
+      // the figures: a tight column, huge, cut by the frame's right edge, rising on an ease-out (1.5 s, quad), held,
+      // then leaving upward on an accelerating ease-in (0.77 s, cubic); a star and words typed beside it
       const vals = act.values.length ? act.values : ["-$14.50", "-$23.90", "-$7.97"];
-      const rise = (1 - ease(u / 0.4)) * 260 - u * 120;
+      const rise = (1 - EZ.outQuad(tt / M.figuresIn)) * H * 0.75;
+      const leave = EZ.inCubic((tt - M.figuresIn - M.figuresHold) / M.figuresOut) * H * 1.05;
       vals.forEach((v, i) => {
-        const lu = Math.max(0, Math.min(1, (u - i * 0.1) / 0.5));
         parts.push(
-          <text key={`n${i}`} x={W * 0.6} y={H * 0.36 + i * 190 + rise} fontFamily={SANS} fontSize={190} fontWeight={500} letterSpacing={-6} fill={s.ink} opacity={Math.min(1, lu * 3)}>
-            {roll(v, lu, i)}
+          <text key={`n${i}`} x={W * 0.57} y={H * 0.33 + i * H * 0.23 + rise - leave} fontFamily={SANS} fontSize={H * 0.215} fontWeight={500} letterSpacing={-H * 0.215 * 0.045} fill={s.ink}>
+            {v}
           </text>,
         );
       });
-      const w = act.words[Math.min(act.words.length - 1, Math.floor(u * act.words.length))];
+      // the words beside it, one after another, each typed at the reference's ~19 letters a second
+      const per = act.dur / Math.max(1, act.words.length);
+      const k = Math.min(act.words.length - 1, Math.floor(tt / per));
+      const word = act.words[k] ?? "";
+      const typed = word.slice(0, Math.max(0, Math.floor((tt - k * per) * M.typeCps)));
       parts.push(
-        <g key="star" transform={`translate(${W * 0.2} ${H * 0.5}) rotate(${u * 90})`}>
-          <path d="M0,-26 C4,-6 6,-4 26,0 C6,4 4,6 0,26 C-4,6 -6,4 -26,0 C-6,-4 -4,-6 0,-26Z" fill={s.ink} />
+        <g key="star" transform={`translate(${W * 0.09} ${H * 0.5}) scale(${EZ.outQuint(tt / 0.3)})`}>
+          <path d="M0,-30 C4,-7 7,-4 30,0 C7,4 4,7 0,30 C-4,7 -7,4 -30,0 C-7,-4 -4,-7 0,-30Z" fill={s.ink} />
         </g>,
-        <text key="w" x={W * 0.2 + 50} y={H * 0.5 + 12} fontFamily={SANS} fontSize={34} fill={s.ink} opacity={0.8}>
-          {w}
+        <text key="w" x={W * 0.135} y={H * 0.5 + 13} fontFamily={SANS} fontSize={36} fill={s.ink} opacity={0.62} letterSpacing={-0.6}>
+          {typed}
         </text>,
       );
     } else if (act.kind === "dashes") {
-      // rounded dashes streaming left to right, each at its own speed, blurred by it
+      // dashes streaming left to right, each at its own speed and blurred by it, in the brand's gradient
       for (let i = 0; i < act.n; i++) {
-        const sp = 700 + r() * 1300;
-        const len = 70 + r() * 150;
-        const y = H * (0.18 + r() * 0.64);
-        const delay = r() * act.dur * 0.5;
+        const sp = 900 + r() * 1300;
+        const len = 70 + r() * 130;
+        const y = H * (0.2 + r() * 0.6);
+        const delay = r() * act.dur * 0.55;
         const x = -len + (t - act.at - delay) * sp;
         if (x < -len || x > W + len) continue;
-        parts.push(<rect key={i} x={x} y={y} width={len} height={24} rx={12} fill={`url(#${gid}c)`} filter={`url(#${gid}mb${sp > 1400 ? 2 : 1})`} />);
+        defs.push(<MovingGradient key={`h${i}`} id={`${gid}h${i}`} ramp={s.hero.slice(0, 3)} t={t} phase={i} angle={0} span={0.8} />);
+        parts.push(<rect key={i} x={x} y={y} width={len} height={22} rx={11} fill={`url(#${gid}h${i})`} filter={`url(#${gid}mb${sp > 1500 ? 2 : 1})`} />);
       }
     } else if (act.kind === "glyphs") {
-      // glyphs scattered, drifting, then gathering into brackets round the phrase as it's typed
-      const g = ease((u - 0.25) / 0.45);
+      // glyphs scattered, drifting, then gathering at the phrase's two ends as it's typed; one each side stays its
+      // bracket, the rest fade as they arrive
+      const g = EZ.outQuint((tt - 0.35) / 0.6);
       const ph = act.phrase;
       for (let i = 0; i < act.n; i++) {
         const sx = W * (0.15 + r() * 0.7);
         const sy = H * (0.15 + r() * 0.7);
         const ch = "/</*>/·\\".charAt(Math.floor(r() * 8));
         const side = i % 2 ? 1 : -1;
-        // (they all head for the phrase's two ends; one each side stays as its bracket, the rest fade as they arrive)
         const tx = W / 2 + side * (ph.length * 12 + 44);
-        const ty = H / 2;
         const keep = i < 2;
+        // (each pops in on its own beat, then drifts, until they gather)
+        const born = EZ.outQuint((tt - i * 0.028) / 0.22);
+        const dx = (r() - 0.5) * 90 * tt * (1 - g);
+        const dy = (r() - 0.5) * 50 * tt * (1 - g);
         parts.push(
-          <text key={i} x={sx + (tx - sx) * g + Math.sin(t * 0.8 + i) * 10 * (1 - g)} y={sy + (ty - sy) * g} fontFamily={SANS} fontSize={40} fill={keep ? s.ink : i % 4 ? s.cool[0] : s.warm[0]} opacity={keep ? 0.9 : 0.85 * (1 - g)}>
+          <text key={i} x={sx + (tx - sx) * g + dx} y={sy + (H / 2 - sy) * g + dy} fontFamily={SANS} fontWeight={500} fontSize={52 * (0.4 + 0.6 * born)} fill={keep ? s.ink : i % 3 ? along(s.hero, 0.4) : along(s.data, 0.2)} opacity={born * (keep ? 0.9 : 0.85 * (1 - g))}>
             {keep && g > 0.6 ? (side < 0 ? "<" : ">") : ch}
           </text>,
         );
       }
-      const shown = Math.floor(ph.length * Math.max(0, Math.min(1, (u - 0.45) / 0.35)));
+      const shown = Math.floor(Math.max(0, tt - 0.6) * M.typeCps);
       parts.push(
         <text key="ph" x={W / 2} y={H / 2 + 14} textAnchor="middle" fontFamily={SANS} fontSize={42} fill={s.ink}>
           {ph.slice(0, shown)}
         </text>,
       );
     } else if (act.kind === "fill") {
-      // the dot between two words: appearing, swelling, pushing them apart, then filling the frame
-      const grow = ease(u / 0.5);
-      const fill = Math.pow(Math.max(0, (u - 0.5) / 0.5), 2.2);
-      const R = 8 + 58 * grow + fill * Math.hypot(W, H);
-      const off = R * 0.92 + 26;
-      const fade = 1 - Math.min(1, fill * 4);
+      // the blob between two words: growing steadily (0.63 s), held while it's read, then filling the frame on an
+      // accelerating ease-in (0.27 s); the frame it leaves is the brand's gradient, still moving
+      const grow = c01(tt / M.blobGrow);
+      const fill = EZ.inCubic((tt - M.blobGrow - M.blobHold) / M.fill);
+      const R = 6 + 0.06 * W * grow + fill * Math.hypot(W, H);
+      const off = Math.min(R, 0.06 * W) * 0.95 + 30;
+      const fade = 1 - c01(fill * 3);
+      defs.push(<MovingGradient key="orb" id={`${gid}orb`} ramp={[...s.hero].reverse()} t={t} angle={SWEEP.angle} span={SWEEP.span} speed={SWEEP.speed} />);
       parts.push(
-        <text key="l" x={W / 2 - off} y={H / 2 + 22} textAnchor="end" fontFamily={SANS} fontSize={64} fill={s.ink} opacity={fade}>
+        <text key="l" x={W / 2 - off} y={H / 2 + 24} textAnchor="end" fontFamily={SANS} fontSize={72} fontWeight={450} letterSpacing={-2} fill={s.ink} opacity={0.72 * fade}>
           {act.lead}
         </text>,
-        <text key="r" x={W / 2 + off} y={H / 2 + 22} textAnchor="start" fontFamily={SANS} fontSize={64} fill={s.ink} opacity={fade}>
+        <text key="r" x={W / 2 + off} y={H / 2 + 24} textAnchor="start" fontFamily={SANS} fontSize={72} fontWeight={450} letterSpacing={-2} fill={s.ink} opacity={0.72 * fade}>
           {act.tail}
         </text>,
-        <circle key="dot" cx={W / 2} cy={H / 2} r={R} fill={`url(#${gid}orb)`} />,
+        fill > 0.6 ? <rect key="all" width={W} height={H} fill={`url(#${gid}orb)`} /> : <path key="dot" d={squircle(W / 2, H / 2, R, t)} fill={`url(#${gid}orb)`} />,
       );
     }
   }
   return (
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
       <defs>
-        <radialGradient id={`${gid}w0`} cx="0.35" cy="0.3" r="0.8">
-          <stop offset="0" stopColor={s.warm[1]} />
-          <stop offset="1" stopColor={s.warm[0]} />
-        </radialGradient>
-        <radialGradient id={`${gid}w1`} cx="0.35" cy="0.3" r="0.8">
-          <stop offset="0" stopColor={s.warm[0]} />
-          <stop offset="1" stopColor={s.warm[1]} />
-        </radialGradient>
-        <linearGradient id={`${gid}bar`} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor={s.warm[0]} />
-          <stop offset="1" stopColor={s.warm[1]} />
-        </linearGradient>
-        <linearGradient id={`${gid}c`} x1="0" x2="1">
-          <stop offset="0" stopColor={s.cool[0]} />
-          <stop offset="1" stopColor={s.cool[1]} />
-        </linearGradient>
-        <radialGradient id={`${gid}orb`} cx="0.38" cy="0.34" r="0.75">
-          <stop offset="0" stopColor={s.cool[1]} />
-          <stop offset="1" stopColor={s.cool[0]} />
-        </radialGradient>
+        {defs}
         <filter id={`${gid}mb1`} x="-20%" y="-50%" width="140%" height="200%">
           <feGaussianBlur stdDeviation="6 1.5" />
         </filter>

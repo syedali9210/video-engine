@@ -6,9 +6,10 @@
 //   onFocus   on what's interacted with: a little before a thing is typed into or pressed, the camera goes close on
 //             it (as close as the style likes, never past filling most of the frame), holds while it happens, then
 //             comes back to where the scene was
-//   shots     the angle a scene is seen from and how the camera moves through it (a library: three-quarter, low,
-//             high, dutch, over the shoulder; push, pull, truck, orbit, crane, roll), chosen per scene by its kind,
-//             the style and a seed, inside the guardrails' bounds (guardrails.ts)
+//   shots     the angles a product can be seen from (three-quarter, low, high, over the shoulder) and how the camera
+//             moves through a scene (push, pull, truck, orbit, crane, drift). Which scene gets which is decided by the
+//             camera gate (decide.ts cameraPlan): square on words and drawn pictures, an angle for each kind of
+//             product kept all film. The camera never rolls: a line is always level
 // `layer` puts one generator's keys over another's: inside the stretch its keys cover, they decide the properties
 // they set. Pure: no DOM.
 import type { CamKey, Ease } from "./graph.ts"
@@ -82,12 +83,10 @@ export function layer(base: CamKey[], extra: CamKey[]): CamKey[] {
 export type Angle = { rx: number; ry: number; rz: number; z: number; dx: number; dy: number }
 export const ANGLES = {
   front: { rx: 0, ry: 0, rz: 0, z: 1, dx: 0, dy: 0 },
-  threeQuarterL: { rx: 5, ry: 12, rz: 0, z: 1.04, dx: 0.02, dy: 0 },
-  threeQuarterR: { rx: 5, ry: -12, rz: 0, z: 1.04, dx: -0.02, dy: 0 },
+  threeQuarterL: { rx: 7, ry: 17, rz: 0, z: 1.04, dx: 0.02, dy: 0 },
+  threeQuarterR: { rx: 7, ry: -17, rz: 0, z: 1.04, dx: -0.02, dy: 0 },
   low: { rx: -8, ry: 4, rz: 0, z: 1.06, dx: 0, dy: -0.02 },
   high: { rx: 11, ry: -5, rz: 0, z: 0.98, dx: 0, dy: 0.02 },
-  dutchL: { rx: 3, ry: 6, rz: -3.5, z: 1.05, dx: 0, dy: 0 },
-  dutchR: { rx: 3, ry: -6, rz: 3.5, z: 1.05, dx: 0, dy: 0 },
   shoulderL: { rx: 4, ry: 16, rz: 0, z: 1.12, dx: 0.1, dy: 0 },
   shoulderR: { rx: 4, ry: -16, rz: 0, z: 1.12, dx: -0.1, dy: 0 },
   close: { rx: 2, ry: -4, rz: 0, z: 1.35, dx: 0, dy: 0 },
@@ -95,21 +94,21 @@ export const ANGLES = {
 } satisfies Record<string, Angle>
 export type AngleName = keyof typeof ANGLES
 /** a move through the scene: in or out, across (truck), round it (orbit), rising over it (crane), a roll settling */
-export type Move = "push" | "pull" | "truck" | "orbit" | "crane" | "roll" | "drift"
+export type Move = "push" | "pull" | "truck" | "orbit" | "crane" | "drift"
 export type Shot = { angle: AngleName; move: Move }
 
 /** the shots each kind of scene can take, the first the most like it; a style of cuts reaches for the bolder ones */
 const SHOTS: Record<string, Shot[]> = {
-  words: [{ angle: "threeQuarterR", move: "orbit" }, { angle: "front", move: "push" }, { angle: "low", move: "crane" }, { angle: "threeQuarterL", move: "truck" }, { angle: "dutchL", move: "roll" }],
+  words: [{ angle: "front", move: "push" }, { angle: "front", move: "drift" }],
   prompt: [{ angle: "threeQuarterR", move: "push" }, { angle: "high", move: "push" }, { angle: "threeQuarterL", move: "drift" }],
-  brand: [{ angle: "low", move: "push" }, { angle: "front", move: "push" }, { angle: "dutchR", move: "roll" }],
+  brand: [{ angle: "front", move: "push" }],
   cards: [{ angle: "threeQuarterL", move: "orbit" }, { angle: "shoulderR", move: "truck" }, { angle: "high", move: "push" }],
   stack: [{ angle: "high", move: "crane" }, { angle: "threeQuarterR", move: "push" }],
-  orbit: [{ angle: "high", move: "roll" }, { angle: "low", move: "orbit" }],
-  end: [{ angle: "front", move: "pull" }, { angle: "low", move: "push" }, { angle: "dutchL", move: "roll" }],
+  orbit: [{ angle: "front", move: "drift" }],
+  end: [{ angle: "front", move: "pull" }, { angle: "front", move: "push" }],
   engine: [{ angle: "close", move: "push" }, { angle: "wide", move: "pull" }, { angle: "high", move: "drift" }, { angle: "threeQuarterL", move: "truck" }, { angle: "low", move: "crane" }],
 }
-const BOLD: AngleName[] = ["dutchL", "dutchR", "shoulderL", "shoulderR", "low"]
+const BOLD: AngleName[] = ["shoulderL", "shoulderR", "low"]
 
 /** The shot a scene takes: from what its kind can take, by the style (a style of cuts likes bolder angles, a soft one
     the quieter), a seed (products don't all look alike). The rule: never an angle the film has already used (`used`:
@@ -119,7 +118,7 @@ export function shotFor(kind: string, st: MotionStyle, seed: number, before?: Sh
   const all = SHOTS[kind]
   if (!all) return null
   const snappy = st.cuts[0] === "snap" || st.cuts[0] === "iris" || st.cuts[0] === "dot"
-  const fits = (x: Shot) => snappy || !BOLD.includes(x.angle) || x.move === "roll"
+  const fits = (x: Shot) => snappy || !BOLD.includes(x.angle)
   // what it can take that the film hasn't used; else any angle the film hasn't used, with the kind's first move
   const fresh = all.filter((x) => fits(x) && !used.includes(x.angle))
   const spare = (Object.keys(ANGLES) as AngleName[]).filter((a) => !used.includes(a) && (snappy || !BOLD.includes(a)))
@@ -164,8 +163,6 @@ export function shotEnd(f: Framing, s: Shot, st: MotionStyle, d: number): Framin
       return clampA({ ...a, ry: -(a.ry ?? 0) * 0.6, rx: (a.rx ?? 0) * 0.8, z: a.z * (1 + 0.04 * k) })
     case "crane":
       return clampA({ ...a, y: a.y - 40 * k, rx: (a.rx ?? 0) + 7 * k, z: a.z * (1 + 0.03 * k) })
-    case "roll":
-      return clampA({ ...a, rz: (a.rz ?? 0) * 0.15, z: a.z * (1 + 0.05 * k) })
     default:
       return clampA({ ...a, z: a.z * (1 + 0.025 * k), ry: (a.ry ?? 0) * 0.85 })
   }

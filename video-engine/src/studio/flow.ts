@@ -15,7 +15,7 @@ import { fit, type Style, type Tone } from "./compose.ts"
 
 /** `image`: a picture of the library's (images.ts), chosen for the product; `ink` the words' colour on it */
 /** `motion`: moving graphics over it under words alone (the generator gives text scenes one: backdrop.ts) */
-export type Ground = ({ tone: "field"; variant: Composition; grain?: number; finish?: "satin" | "matte" } | { tone: "white" } | { tone: "dark" } | { tone: "light" } | { tone: "image"; src: string; ink?: string; focus?: { x: number; y: number } }) & { motion?: import("./graph.ts").Backdrop }
+export type Ground = ({ tone: "field"; variant: Composition; grain?: number; finish?: "satin" | "matte" } | { tone: "white" } | { tone: "dark" } | { tone: "light" } | { tone: "gradient" } | { tone: "image"; src: string; ink?: string; focus?: { x: number; y: number } }) & { motion?: import("./graph.ts").Backdrop }
 /** a card the film shows (a post, a message, a result): drawn from its words, or the product's own, captured (`src`,
     `h` its height drawn 900 px wide) */
 export type Card = { by?: string; handle?: string; tag?: string; lines: string[]; src?: string; h?: number }
@@ -68,13 +68,14 @@ export function minimum(s: FlowScene, p: Pace) {
     case "prompt":
       return T + 1.15 + s.typed.length / p.typeCps + 0.7
     case "brand":
-      return T + 2.15
+      return T + 1.2
     case "panel":
       return T + 5.4
     case "component":
       return T + 2.2 + Math.min(4.5, s.parts.length * 0.09)
     case "engine":
-      return T + (s.engine === "mograph" ? 4.2 : s.engine === "embed" ? 3.6 : 3)
+      // (its own animation decides how long it is: compose.ts doneOf, from the engine's length)
+      return T + 1
     case "app":
       return T + 2.9
     case "cards":

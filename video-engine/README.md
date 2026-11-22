@@ -641,6 +641,57 @@ Nothing in an engine is placed by hand:
 
 `.engine-data/films/plans/engines-demo.json` and `deconstruct.json` show them.
 
+**The deconstruct reference, measured** (`styles.ts` `deconstruct` and `MEASURED`). The film was measured move by move
+from its pixels, not by eye: each frame's motion energy, and the area, box and centre of its warm, blue and ink pixels.
+From those, each move's start, length and best-fitting curve:
+
+| Move | Length | Curve |
+|---|---|---|
+| Dots spreading into a row | 0.83 s | ease-out (quint) |
+| Bars stretching from the dots | 0.27 s | accelerating (ease-in) |
+| Bars leaving | 0.33 s | ease-in-out |
+| Figures rising | 1.5 s | ease-out (quad) |
+| Figures leaving | 0.77 s | accelerating (cubic) |
+| The dot between words growing | 0.63 s | steady |
+| The dot filling the frame | 0.27 s | accelerating (cubic) |
+| A word landing | 0.3 s | ease-out (expo) |
+
+Other measurements:
+- **Typing:** about 19 letters a second, with a dot leading; other lines arrive whole in 0.18 s out of a sideways blur.
+- **Colours:** each gradient is one family running from deep to bright. The brand's runs deep blue to cyan; the data
+  accent is the brand's complement, orange to yellow.
+- **The camera** never turns. Only a product (its UI, a photo) is ever tilted.
+
+The generator builds the deconstruct style and the geometry engine to these numbers.
+- **Each engine takes its own time** from its content, so a scene is fitted round it and never holds on a finished
+  picture.
+- **A scene that empties or fills the frame cuts at once:** the figures leaving, the dot filling. Nothing is left to
+  read, which is how the reference cuts on motion.
+- **A `gradient` ground** is the brand's moving sweep, the very gradient a fill swells into. So the cut from a fill onto
+  the brand (the mark popping, its name typed in white) is seamless, as in the reference.
+
+**The decision gates** (`src/studio/decide.ts`). Where a choice is made by rule. Each gate decides and says why; the
+generator builds by it, the renderer holds to it, and the judge checks it:
+- **text:** words are never turned. No variant turns them, no card or chip tilts, and the camera never rolls.
+  Elements that carry words are created without turns, and the renderer refuses to turn them even if asked.
+- **camera:**
+  - square on every scene of words or a drawn picture, and on the opening and the end;
+  - only the product (a component, a panel, a tour, an app) is seen at an angle;
+  - each kind of product is seen from one side all film, a new kind takes the mirror angle, and two angles are
+    plenty;
+  - the camera itself (`camAt`) holds the square stretches, so the renderer and the judge agree.
+- **colour:** every shape is filled with a moving gradient (`MovingGradient`), never a flat colour. It draws on at most
+  two ramps, the brand's and one accent for data, each within one family (≤ 40°).
+
+**Gate switching** (`src/studio/steer.ts`). A film is composed, judged, and where a gate fails, the decision behind it
+is switched and the film judged again, round after round. The best film is kept, and each switch is logged with its
+reason:
+- a scene cut short gets its time;
+- a still scene, a broken colour or a turned camera gets its scene drawn again;
+- a third cut alike gets another cut.
+
+`POST /__film/flow` and `npm run film` steer every film; `strict` judges it as written.
+
 **The transition engine** (`src/studio/transitions.ts`). Every transition, with what it's for (its family, its
 energy, whether it covers the frame):
 - **Kept from before:** morph, snap, blur, push, slide, sweep, iris, wipe, dot.

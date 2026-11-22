@@ -39,6 +39,7 @@ const res = await fetch(`${ENGINE}/__film/flow`, { method: "POST", headers: { "c
 if (!res) throw new Error(`No engine at ${ENGINE}: start it with npm run dev.`)
 const made = await res.json()
 const findings = made.verdict?.findings ?? []
+for (const s of made.switched ?? []) console.log(`↻ ${s}`)
 for (const f of findings) console.log(`${f.level === "error" ? "✗" : "!"} ${f.rule}: ${f.text}`)
 if (res.status === 422) {
   console.log("It breaks the guardrails, so it wasn't made. Change the plan (or --force).")

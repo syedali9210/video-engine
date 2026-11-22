@@ -8,9 +8,9 @@
 //   complete   a scene plays all of its own animation, holds, and only then leaves: nothing is cut off mid-move
 //   read       words stay up long enough to read
 //   still      something is always moving: a frame never sits dead for more than a second
-//   camera     angles a camera would take, never a spin: tilt, turn and roll within bounds, zoom within bounds; and no
-//              angle twice in a film (every scene seen from its own: camera.ts shotFor and angleFor keep to it); the
-//              opening never turned
+//   camera     square on words and drawn pictures, always; only the product is seen at an angle, each kind of product
+//              from one side all film, a couple of angles at most (decide.ts cameraPlan); never rolled; zoom in bounds
+//   text       words are never turned: no rot or tilt on anything that carries them
 //   blur       soft, never smeared: motion blur and depth of field capped, what the camera follows stays sharp
 //   colour     one hue family, the brand's: no rainbow meshes, no grey-on-grey; grain per scene, light
 //   cuts       a film keeps its signature cut, and never the same cut three times running
@@ -18,6 +18,8 @@
 //   type       words big enough to read at 1080p
 // Pure: no DOM.
 import type { Graph } from "./graph.ts"
+import { TEXT_KINDS, spanOf } from "./decide.ts"
+import { busyOf, type EngineSpec } from "./engines.ts"
 import { alive, camAt, sample, tracks } from "./graph.ts"
 
 export const TASTE = {
@@ -49,7 +51,7 @@ export type Verdict = { pass: boolean; findings: Finding[] }
 
 /** what the judge needs besides the graph: each scene's start, length, kind, when its own animation is done, the
     lead its way out takes, the style's hold, the cuts, and what each product scene shows */
-export type Plan = { at: number[]; dur: number[]; kinds: string[]; done: number[]; lead: number[]; hold: number; transitions: (string | null)[]; words: (string | null)[]; product: (string | null | undefined)[]; brandHue?: number; angles?: (string | null)[]; fields?: { at: number; colors: string[] }[] }
+export type Plan = { at: number[]; dur: number[]; kinds: string[]; done: number[]; lead: number[]; hold: number; transitions: (string | null)[]; words: (string | null)[]; product: (string | null | undefined)[]; brandHue?: number; angles?: (string | null)[]; fields?: { at: number; colors: string[] }[]; square?: boolean[]; T?: number; /** each scene's own hold (none for one that ends by emptying or filling the frame) */ holds?: number[] }
 
 const hueOf = (hex: string) => {
   const m = /^#([0-9a-f]{6})$/i.exec(hex)
@@ -74,7 +76,7 @@ export function judge(g: Graph, p: Plan): Verdict {
     const end = p.at[i] + p.dur[i]
     const leaves = end - p.lead[i]
     if (p.done[i] > leaves + 1e-3) add({ rule: "complete", level: "error", scene: i, at: p.done[i], text: `${k} (scene ${i + 1}) is still animating at ${p.done[i].toFixed(2)} s but starts leaving at ${leaves.toFixed(2)} s` })
-    else if (p.done[i] + p.hold > leaves + 0.02) add({ rule: "complete", level: "error", scene: i, at: p.done[i], text: `${k} (scene ${i + 1}) finishes at ${p.done[i].toFixed(2)} s and leaves at ${leaves.toFixed(2)} s: no hold` })
+    else if (p.done[i] + (p.holds?.[i] ?? p.hold) > leaves + 0.02) add({ rule: "complete", level: "error", scene: i, at: p.done[i], text: `${k} (scene ${i + 1}) finishes at ${p.done[i].toFixed(2)} s and leaves at ${leaves.toFixed(2)} s: no hold` })
     if (p.dur[i] < TASTE.scene) add({ rule: "complete", level: "warn", scene: i, text: `${k} (scene ${i + 1}) lasts ${p.dur[i].toFixed(2)} s` })
   })
   // read: words up long enough once they're all there
@@ -93,7 +95,7 @@ export function judge(g: Graph, p: Plan): Verdict {
   let prev: string | null = null
   const hasMotion = g.grounds.some((x) => x.g.motion)
   for (let t = 0; t <= g.dur + 1e-6; t += step) {
-    const v = camAt(g.cam, t, undefined, g.lag)
+    const v = camAt(g.cam, t, undefined, g.lag, g.square)
     if (Math.abs(v.rx) > TASTE.camera.rx + 0.5 || Math.abs(v.ry) > TASTE.camera.ry + 0.5 || Math.abs(v.rz) > TASTE.camera.rz + 0.5) {
       add({ rule: "camera", level: "error", at: t, text: `the camera is turned ${v.rx.toFixed(1)}°, ${v.ry.toFixed(1)}°, rolled ${v.rz.toFixed(1)}° at ${t.toFixed(2)} s (at most ${TASTE.camera.rx}°, ${TASTE.camera.ry}°, ${TASTE.camera.rz}°)` })
       break
@@ -111,7 +113,7 @@ export function judge(g: Graph, p: Plan): Verdict {
     // clock)
     const building = alive(g, t).some((e) => {
       const a = e.c?.a as { grow?: [number, number, number][]; end?: number } | undefined
-      return (e.kind === "assembly" && !!a?.grow && t >= a.grow[0][0] && t <= (a.end ?? 0)) || e.kind === "engine"
+      return (e.kind === "assembly" && !!a?.grow && t >= a.grow[0][0] && t <= (a.end ?? 0)) || (e.kind === "engine" && !!e.c?.spec && busyOf(e.c.spec as EngineSpec).some(([x, y]) => t >= x - 0.05 && t <= y + 0.05))
     })
     const moving = building || (hasMotion && g.grounds.some((x) => x.g.motion && x.t <= t && (g.grounds.find((y) => y.t > x.t)?.t ?? Infinity) > t))
     if (sig === prev && !moving) stillFrom ??= t - step
@@ -124,20 +126,43 @@ export function judge(g: Graph, p: Plan): Verdict {
   // the opening is never turned: square on all through its own stretch
   if (p.at.length > 1) {
     for (let t = 0; t < p.at[1] - p.lead[0]; t += 0.1) {
-      const v = camAt(g.cam, t, undefined, g.lag)
+      const v = camAt(g.cam, t, undefined, g.lag, g.square)
       if (Math.abs(v.rx) > 0.3 || Math.abs(v.ry) > 0.3 || Math.abs(v.rz) > 0.3) {
         add({ rule: "camera", level: "error", scene: 0, at: t, text: `the opening is turned (${v.rx.toFixed(1)}°, ${v.ry.toFixed(1)}°, rolled ${v.rz.toFixed(1)}°) at ${t.toFixed(2)} s: it stays square on` })
         break
       }
     }
   }
-  // no angle twice (while the film has scenes enough for every one to differ)
-  const seen = new Map<string, number>()
-  ;(p.angles ?? []).forEach((a, i) => {
-    if (!a) return
-    if (seen.has(a)) add({ rule: "camera", level: (p.angles ?? []).filter(Boolean).length > 11 ? "warn" : "error", scene: i, text: `scene ${i + 1} is seen from the ${a} angle again (scene ${seen.get(a)! + 1} was)` })
-    else seen.set(a, i)
+  // square where it must be: on every scene of words or a drawn picture, from when it settles to when it leaves
+  ;(p.square ?? []).forEach((sq, i) => {
+    if (!sq) return
+    const a = p.at[i] + (p.T ?? 0.5) / 2
+    const b = p.at[i] + p.dur[i] - p.lead[i]
+    for (let t = a; t <= b; t += 0.1) {
+      const v = camAt(g.cam, t, undefined, g.lag, g.square)
+      if (Math.abs(v.rx) > 0.25 || Math.abs(v.ry) > 0.25 || Math.abs(v.rz) > 0.01) {
+        add({ rule: "camera", level: "error", scene: i, at: t, text: `${p.kinds[i]} (scene ${i + 1}) is turned (${v.rx.toFixed(1)}°, ${v.ry.toFixed(1)}°) at ${t.toFixed(2)} s: words and drawn pictures stay square` })
+        break
+      }
+    }
   })
+  // each kind of product from one side all film, and a couple of angles at most
+  const sides = new Map<string, string>()
+  ;(p.angles ?? []).forEach((a, i) => {
+    if (!a || p.square?.[i]) return
+    const had = sides.get(p.kinds[i])
+    if (had && had !== a) add({ rule: "camera", level: "error", scene: i, text: `${p.kinds[i]} (scene ${i + 1}) is seen from ${a}, where it was seen from ${had}: one product, one side` })
+    sides.set(p.kinds[i], a)
+  })
+  if (new Set(sides.values()).size > 2) add({ rule: "camera", level: "warn", text: `the film takes ${new Set(sides.values()).size} angles; two is plenty` })
+  // words never turned
+  for (const e of g.els)
+    if (TEXT_KINDS.has(e.kind) && e.keys.some((k) => (k.rot ?? 0) !== 0 || (k.tx ?? 0) !== 0 || (k.ty ?? 0) !== 0)) add({ rule: "text", level: "error", at: e.a, text: `“${String(e.c?.text ?? e.c?.name ?? e.id).slice(0, 30)}” is turned` })
+  // every engine's gradients in one family each (decide.ts ramps), and never more than two families
+  for (const e of g.els) {
+    const spec = e.c?.spec as { hero?: string[]; data?: string[] } | undefined
+    for (const ramp of [spec?.hero, spec?.data]) if (ramp && spanOf(ramp) > TASTE.hues + 0.5) add({ rule: "colour", level: "error", at: e.a, text: `a gradient turns ${spanOf(ramp).toFixed(0)}° round the wheel: more than one family` })
+  }
   // blur
   for (const d of g.dof) if (d.k > TASTE.blur.dof + 1e-3) add({ rule: "blur", level: "error", at: d.t, text: `depth of field ${d.k} at ${d.t.toFixed(2)} s (at most ${TASTE.blur.dof})` })
   // colour: one family, the brand's

@@ -988,18 +988,23 @@ export function maker(): Plugin {
               const m = JSON.parse(readFileSync(file, "utf8")) as { w: number; h: number; parts: unknown[] }
               return { ...sc, w: c.w ?? m.w, h: c.h ?? m.h, parts: c.parts?.length ? c.parts : m.parts } as typeof sc
             })
-            const flow = FL.fitted({ ...fl, pace: fl.pace ?? FL.SOFT_MORPH })
-            // held to the guardrails before anything is made (src/studio/guardrails.ts): an error stops it unless forced
-            const CO = (await server.ssrLoadModule("/src/studio/compose.ts")) as { review: (f: FlowT) => { verdict: { pass: boolean; findings: { rule: string; level: string; text: string }[] } } }
-            const { verdict } = CO.review(flow)
-            if (!verdict.pass && !body.force) return json(res, 422, { error: "The film breaks the guardrails.", verdict })
-            if (body.dry) return json(res, 200, { id: null, length: FL.lengthOf(flow), scenes: flow.scenes.map((s) => ({ kind: s.kind, dur: s.dur })), verdict })
+            // composed, judged against the guardrails, and where a gate fails the decision behind it switched and judged
+            // again (src/studio/steer.ts), the best film kept; `strict`: judged as written, nothing switched
+            type V = { pass: boolean; findings: { rule: string; level: string; text: string }[] }
+            const CO = (await server.ssrLoadModule("/src/studio/compose.ts")) as { review: (f: FlowT) => { verdict: V } }
+            const ST = (await server.ssrLoadModule("/src/studio/steer.ts")) as { steer: (f: FlowT) => { flow: FlowT; verdict: V; log: string[] } }
+            const plan = { ...fl, pace: fl.pace ?? FL.SOFT_MORPH }
+            const steered = body.strict ? { flow: FL.fitted(plan), verdict: CO.review(FL.fitted(plan)).verdict, log: [] as string[] } : ST.steer(plan)
+            const flow = steered.flow
+            const verdict = steered.verdict
+            if (!verdict.pass && !body.force) return json(res, 422, { error: "The film breaks the guardrails.", verdict, switched: steered.log })
+            if (body.dry) return json(res, 200, { id: null, length: FL.lengthOf(flow), scenes: flow.scenes.map((s) => ({ kind: s.kind, dur: s.dur })), verdict, switched: steered.log })
             const t0 = Date.now()
             const log: Stage[] = []
             const f = await filmOfFlow(flow, { name: String(body.name ?? fl.name), summary: String(body.summary ?? ""), size: body.size as string | undefined, mood: body.mood as string | undefined, log })
             step(log, "flow", t0, null, `${flow.scenes.length} scenes (${flow.scenes.map((s) => s.kind).join(" → ")}), ${FL.lengthOf(flow).toFixed(1)} s`)
             save(f)
-            return json(res, 200, { id: f.id, length: FL.lengthOf(flow), scenes: flow.scenes.map((s) => ({ kind: s.kind, dur: s.dur })), verdict })
+            return json(res, 200, { id: f.id, length: FL.lengthOf(flow), scenes: flow.scenes.map((s) => ({ kind: s.kind, dur: s.dur })), verdict, switched: steered.log })
           }
           if (what === "review") return json(res, 200, await review(get(body.id)))
           if (what === "panel-capture") {

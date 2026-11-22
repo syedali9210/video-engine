@@ -17,7 +17,9 @@ import type { Ease } from "./graph.ts"
 import type { Profile } from "./pace.ts"
 
 export type Cut = "morph" | "iris" | "push" | "blur" | "slide" | "snap" | "dot" | "wipe" | "sweep" | "dissolve" | "radial" | "ink" | "burn" | "glitch" | "flash" | "chroma" | "fill" | "bars"
-export type Words = "wipe" | "word" | "swap" | "rotate"
+/** how lines arrive: wiped on, word by word, swapped in place, typed (letter by letter, a dot leading), swiped in (whole,
+    out of a sideways blur), popped (whole, settling). Words are never turned: a line is always level. */
+export type Words = "wipe" | "word" | "swap" | "type" | "swipe" | "pop"
 export type MotionStyle = {
   id: string
   name: string
@@ -41,6 +43,9 @@ export type MotionStyle = {
   camera: { drift: number; punch: number; snap: number; interact: number; through: number }
   /** how fast its scenes play their own animation (1: as built) */
   speed: number
+  /** whether words alone stand on moving graphics (backdrop.ts); the deconstruct reference's stand on plain paper, the
+      type itself the motion */
+  backdrop?: boolean
 }
 
 export const STYLES: Record<string, MotionStyle> = {
@@ -94,7 +99,7 @@ export const STYLES: Record<string, MotionStyle> = {
     hold: 0.8,
     ease: { enter: "out", exit: "in", morph: "inOut", move: "in", cam: "smooth" },
     lag: 0.18,
-    words: "rotate",
+    words: "word",
     wordStep: 0.12,
     cuts: ["iris", "dot", "snap", "morph"],
     camera: { drift: 0.02, punch: 0, snap: 0.4, interact: 1.4, through: 1.1 },
@@ -114,7 +119,46 @@ export const STYLES: Record<string, MotionStyle> = {
     camera: { drift: 0.02, punch: 0.05, snap: 0.2, interact: 1.5, through: 1.1 },
     speed: 1.2,
   },
+  // measured off the "deconstruct" reference (a 21 s launch film on white), move by move, from the pixels: things
+  // arrive on fast ease-outs (dots spreading 0.83 s quint, a word landing 0.3 s expo, figures rising 1.5 s quad) and
+  // leave or turn into the next thing on accelerating ease-ins straight into the cut (figures 0.77 s cubic, bars
+  // 0.27 s, a dot filling the frame 0.27 s cubic); holds are short; lines are typed at ~19 letters a second with a dot
+  // leading, or arrive whole in 0.18 s out of a sideways blur; the camera never turns: only a product (a UI, a photo)
+  // is ever tilted, and text is always level
+  deconstruct: {
+    id: "deconstruct",
+    name: "Deconstruct",
+    from: "the deconstruct reference: 21 s on white, cuts on motion, eases measured per move",
+    T: 0.24,
+    hold: 0.35,
+    ease: { enter: "out", exit: "in", morph: "inOut", move: "out", cam: "out" },
+    lag: 0.05,
+    words: "type",
+    wordStep: 0.08,
+    cuts: ["snap", "fill", "morph", "dissolve"],
+    camera: { drift: 0.008, punch: 0, snap: 0.2, interact: 1.3, through: 1 },
+    speed: 1,
+    backdrop: false,
+  },
 }
+/** what the deconstruct reference measured, per move (s, and the curve): what its geometry and lines are built to */
+export const MEASURED = {
+  typeCps: 19,
+  swipe: 0.18,
+  pop: 0.3,
+  dotsSpread: 0.83,
+  barsIn: 0.27,
+  barsHold: 0.3,
+  barsOut: 0.33,
+  figuresIn: 1.5,
+  figuresHold: 0.5,
+  figuresOut: 0.77,
+  blobGrow: 0.63,
+  blobHold: 0,
+  fill: 0.27,
+  dashes: 0.45,
+  listStep: 0.2,
+} as const
 export const STYLE_IDS = Object.keys(STYLES)
 
 /** A style from any measured film (npm run measure): its transition window its bursts' length, its hold its stills,

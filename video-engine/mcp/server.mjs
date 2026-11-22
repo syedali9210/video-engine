@@ -844,7 +844,7 @@ ${made.spec.name} (${a.kind}${a.preset ? "" : ", made by the rules"}), ${width} 
       progress("Composing and judging it", 10)
       const r = await fetch(`${ENGINE}/__film/flow`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ flow: plan, name: plan.name, force: !!a.force }) })
       const j = await r.json().catch(() => ({}))
-      const said = (j.verdict?.findings ?? []).map((f) => `${f.level} · ${f.rule}: ${f.text}`)
+      const said = [...(j.switched ?? []).map((s) => `switched · ${s}`), ...(j.verdict?.findings ?? []).map((f) => `${f.level} · ${f.rule}: ${f.text}`)]
       if (r.status === 422) throw new Error(`It breaks the guardrails, so it wasn't made:\n${said.join("\n")}`)
       if (!r.ok) throw new Error(j.error || `The engine said ${r.status}.`)
       const lines = [`Film ${j.id}: ${j.length.toFixed(1)} s, ${j.scenes.map((s) => `${s.kind} ${s.dur.toFixed(1)} s`).join(" · ")}.`, said.length ? `Guardrails: ${said.join("; ")}` : "Guardrails: all kept."]

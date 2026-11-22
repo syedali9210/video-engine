@@ -23,9 +23,11 @@ import type { CamKey, Cut, DofKey, Ease, El, Graph, GroundKey, Key } from "./gra
 import { STYLES, styleFor, type Cut as CutKind, type MotionStyle } from "./styles.ts"
 import { ANGLES, angleFor, atCut, inScene, layer, onFocus, shotEnd, shotFor, shotKeys, shotStart, type Angle, type Focus, type Framing, type Shot } from "./camera.ts"
 import { assemble } from "./assemble.ts"
-import { cartoonFor, ditherFor, embedFor, geometryFor, lengthOf as engineLength, mographFor, type EngineSpec } from "./engines.ts"
+import { cartoonFor, ditherFor, embedFor, endsOnExit, geometryFor, lengthOf as engineLength, mographFor, type EngineSpec } from "./engines.ts"
 import { backdropFor, type BackdropKind } from "./backdrop.ts"
 import { TASTE, judge, type Verdict } from "./guardrails.ts"
+import { TEXT_KINDS, TURNS, cameraPlan, type CameraDecision } from "./decide.ts"
+import { MEASURED } from "./styles.ts"
 import { pickCut as engineCut, scores } from "./transitions.ts"
 
 export type Transition = CutKind
@@ -35,7 +37,7 @@ export type Tone = "calm" | "bright" | "bold"
     transition */
 export type Style = { tone?: Tone; seed?: number; motion?: string; variants?: (string | null)[]; transitions?: (Transition | null)[] }
 export const VARIANTS: Record<FlowScene["kind"], string[]> = {
-  words: ["pullback", "wipe", "rise", "word", "rotate"],
+  words: ["pullback", "wipe", "rise", "word", "type", "swipe", "pop"],
   prompt: ["between", "center"],
   brand: ["dot", "rise"],
   panel: ["unfold"],
@@ -102,7 +104,7 @@ export function entryOf(s: FlowScene, v: string): Shape | null {
 export const handsOn = (s: FlowScene, v: string) => s.kind === "prompt" || (s.kind === "brand" && v === "dot") || (s.kind === "app" && v === "icon") || s.kind === "cards" || s.kind === "stack"
 /** whether a scene ends on a line (a dot can grow out of its full stop) */
 const endsOnWords = (s: FlowScene) => s.kind === "words" || s.kind === "end" || s.kind === "brand"
-const groundFill = (g: Ground, field: string) => (g.tone === "white" ? WHITE : g.tone === "dark" ? "#08080a" : g.tone === "light" ? "#f2f2f5" : g.tone === "image" ? "#0b0b0d" : field)
+const groundFill = (g: Ground, field: string) => (g.tone === "white" ? WHITE : g.tone === "dark" ? "#08080a" : g.tone === "light" ? "#f2f2f5" : g.tone === "image" ? "#0b0b0d" : g.tone === "gradient" ? field : field)
 const sameGround = (a: Ground, b: Ground) => JSON.stringify(a) === JSON.stringify(b)
 
 /* ---------------- the choices ---------------- */
@@ -120,13 +122,17 @@ export function choose(f: Flow, st: Style = f.style ?? {}) {
     // a scene with a seed of its own (regenerated) draws its variant from it
     if (s.seed !== undefined && VARIANTS[s.kind].length > 1) return VARIANTS[s.kind][Math.abs(s.seed) % VARIANTS[s.kind].length]
     if (s.kind === "words") {
+      // a style that types (the deconstruct reference's) types its first line, then lines arrive whole: swiped, popped
+      if (ms.words === "type" || ms.words === "swipe" || ms.words === "pop") {
+        const k = f.scenes.slice(0, i).filter((x) => x.kind === "words").length
+        return ms.words === "type" ? (["type", "swipe", "pop"] as const)[k % 3] : ms.words
+      }
       if ((s.big || i === 0) && ms.id !== "cta" && tone !== "calm") return "pullback"
       if (ms.words === "word") return "word"
-      if (ms.words === "rotate") return f.scenes[i - 1]?.kind === "words" || rnd() < 0.5 ? "rotate" : "word"
       return f.scenes[i - 1]?.kind === "words" ? (rnd() < 0.5 ? "rise" : "wipe") : "wipe"
     }
     if (s.kind === "app") return "icon"
-    if (s.kind === "brand") return f.scenes[i - 1]?.kind === "prompt" || tone !== "calm" ? "dot" : "rise"
+    if (s.kind === "brand") return s.ground.tone === "gradient" ? "rise" : f.scenes[i - 1]?.kind === "prompt" || tone !== "calm" ? "dot" : "rise"
     if (s.kind === "prompt") return f.scenes[i - 1]?.kind === "words" ? "between" : "center"
     if (s.kind === "cards") return ms.id === "cta" || ms.id === "tour" ? "skeleton" : "morph"
     return VARIANTS[s.kind][0]
@@ -180,12 +186,21 @@ type Out = {
   focus?: Focus[]
   /** where its last line ends (a dot can grow from there) */
   lineEnd?: { x: number; y: number }
+  /** it ends by emptying or filling the frame: no hold before the cut (nothing is left to read) */
+  exits?: boolean
 }
 /** `angle`: the angle a product scene's own camera takes (camera.ts angleFor: none the film has used) */
 type Ctx = { i: number; S: number; E: number; T: number; v: string; f: Flow; st: MotionStyle; ink: string; quiet: string; tin: Transition | null; tout: Transition | null; angle?: Angle }
-const el = (id: string, kind: El["kind"], a: number, b: number, z: number, keys: Key[], c?: El["c"]): El => ({ id, kind, a, b, z, keys, ...(c ? { c } : {}) })
+/** an element; one that carries words is never turned (decide.ts: no rot, no tilt, whatever a builder asks) */
+const el = (id: string, kind: El["kind"], a: number, b: number, z: number, keys: Key[], c?: El["c"]): El => ({ id, kind, a, b, z, keys: TEXT_KINDS.has(kind) ? keys.map((k) => level(k)) : keys, ...(c ? { c } : {}) })
+const level = (k: Key): Key => {
+  if (!TURNS.some((p) => k[p] !== undefined)) return k
+  const c = { ...k }
+  for (const p of TURNS) delete c[p]
+  return c
+}
 const REST: Framing = { x: CX, y: CY, z: 1, rx: 0, ry: 0 }
-const inkOn = (g: Ground, ink: string) => (g.tone === "image" ? (g.ink ?? WHITE) : g.tone === "white" || g.tone === "light" ? INK : ink)
+const inkOn = (g: Ground, ink: string) => (g.tone === "image" ? (g.ink ?? WHITE) : g.tone === "gradient" ? WHITE : g.tone === "white" || g.tone === "light" ? INK : ink)
 const soft = (st: MotionStyle, e: Ease): Ease | undefined => (st.ease.move === "smooth" ? undefined : e)
 
 /** a line: thrown in huge and pulled back from, wiped on, risen out of a blur, word by word (the second half in the
@@ -210,7 +225,7 @@ function words(s: Extract<FlowScene, { kind: "words" }>, x: Ctx): Out {
   } else if (x.v === "rise") {
     keys.push({ t: S - T / 2, y: CY + 34, blur: 9, reveal: 1 }, { t: S + T / 2, y: CY, blur: 0, ...(soft(st, st.ease.enter) ? { e: st.ease.enter } : {}) })
     done = S + T / 2
-  } else if (x.v === "word" || x.v === "rotate") {
+  } else if (x.v === "word") {
     // the words one by one (each there almost at once), the second half in the accent
     const step = st.wordStep / st.speed
     const a0 = S + (x.tin === "snap" ? 0.04 : 0)
@@ -219,19 +234,41 @@ function words(s: Extract<FlowScene, { kind: "words" }>, x: Ctx): Out {
     c.accentFrom = n >= 3 ? Math.ceil(n / 2) : n
     c.accent = f.accent
     done = a0 + n * step
-    if (x.v === "rotate") {
-      // turned a quarter at its left end, settling straight
-      c.align = "left"
-      keys[0] = { t: S - T / 2, x: CX - w / 2, y: CY }
-      keys.push({ t: a0 - 0.01, rot: -90 }, { t: a0 + 0.62 / st.speed, rot: 0, e: "out" })
-      done = Math.max(done, a0 + 0.62 / st.speed)
-    }
+  } else if (x.v === "type") {
+    // typed letter by letter at the reference's ~19 a second, growing from the middle, a dot of the brand's gradient
+    // leading it at its left end
+    const a0 = S + (x.tin === "snap" ? 0.04 : 0.1)
+    const t1 = a0 + s.text.length / (MEASURED.typeCps * st.speed)
+    keys.push({ t: a0 - 0.01, typed: 0 }, { t: t1, typed: s.text.length, e: "linear" })
+    done = t1
+    const dot = `w${x.i}dot`
+    const r = size * 0.17
+    const extra: El = el(dot, "box", a0 - 0.15, E + T / 2, 11, [
+      { t: a0 - 0.15, x: CX - 24, y: CY + size * 0.08, w: 0, h: 0, r: 0, fill: f.accent, o: 1 },
+      { t: a0, w: r * 2, h: r * 2, r, e: "out" },
+      { t: t1, x: CX - w / 2 - 26, e: "linear" },
+    ], { edge: "orb", accent: f.accent })
+    return finish(extra)
+  } else if (x.v === "swipe") {
+    // whole, out of a sideways blur, in the reference's 0.18 s
+    const a0 = S + (x.tin === "snap" ? 0.02 : 0)
+    keys.push({ t: a0 - 0.01, x: CX + 260, blur: 16, o: 0, reveal: 1 }, { t: a0 + 0.05, o: 1 }, { t: a0 + MEASURED.swipe, x: CX, blur: 0, e: "out" })
+    done = a0 + MEASURED.swipe
+  } else if (x.v === "pop") {
+    // whole, landing and settling (the reference's word that snaps in, 0.3 s expo)
+    const a0 = S + (x.tin === "snap" ? 0.02 : 0)
+    keys.push({ t: a0 - 0.01, s: 0.9, o: 0, reveal: 1 }, { t: a0 + 0.05, o: 1 }, { t: a0 + MEASURED.pop, s: 1, e: "out" })
+    done = a0 + MEASURED.pop
   } else {
     keys.push({ t: S - T / 4, reveal: 0 }, { t: S - T / 4 + len / cps, reveal: 1 })
   }
-  const settled = x.v === "pullback" ? (x.i === 0 ? 0.15 : S) + 0.95 : S + T / 2
-  keys.push({ t: settled, s: 1 }, { t: E + T / 2, s: 1.03, amb: true })
-  return { els: [el(id, "text", S - T / 2, E + T / 2, 10, keys, c)], cam: [{ t: S + T / 2, ...REST }], dof: [{ t: S, k: 0 }], enter: [id], leave: [id], done, frame: REST, still: true, lineEnd: { x: CX - w / 2 + w + 18, y: CY - 4 } }
+  return finish()
+  function finish(extra?: El): Out {
+    const settled = x.v === "pullback" ? (x.i === 0 ? 0.15 : S) + 0.95 : x.v === "pop" || x.v === "swipe" || x.v === "type" ? done : S + T / 2
+    keys.push({ t: settled, s: 1 }, { t: E + T / 2, s: 1.03, amb: true })
+    const els = [el(id, "text", S - T / 2, E + T / 2, 10, keys, c), ...(extra ? [extra] : [])]
+    return { els, cam: [{ t: S + T / 2, ...REST }], dof: [{ t: S, k: 0 }], enter: els.map((e) => e.id), leave: els.map((e) => e.id), done, frame: REST, still: true, lineEnd: { x: CX - w / 2 + w + 18, y: CY - 4 } }
+  }
 }
 
 /** a prompt: a box opens between two words (a line, a glass pill, a white box) and pushes them apart; the camera goes
@@ -316,12 +353,25 @@ function brand(s: Extract<FlowScene, { kind: "brand" }>, x: Ctx, prev?: FlowScen
   const m = `b${x.i}m`
   const nm = `b${x.i}n`
   const rise = x.v === "rise"
+  // on the brand's sweep (a gradient ground): the mark and its name in white, rising, nothing behind them
+  const onSweep = s.ground.tone === "gradient"
   const pop: Ease = st.ease.enter === "smooth" ? "smooth" : "back"
-  els.push(el(m, "mark", rise ? S - T / 2 : o + 0.25 * k, E + T / 2, 20, rise ? [{ t: S - T / 2, x: mx, y: CY + 30, w: d, blur: 8, o: 0 }, { t: o + 0.2, y: CY, blur: 0, o: 1 }] : [{ t: o + 0.25 * k, x: CX, y: CY, w: 0 }, { t: o + 0.6 * k, w: d, e: pop }, { t: o + 0.75 * k, x: CX }, { t: o + 1.3 * k, x: mx, e: mv }], { name: s.name, logo: s.logo }))
+  els.push(el(m, "mark", rise ? S - T / 2 : o + 0.25 * k, E + T / 2, 20, rise ? [{ t: S - T / 2, x: mx, y: CY + 30, w: d, blur: 8, o: 0 }, { t: o + 0.2, y: CY, blur: 0, o: 1 }] : [{ t: o + 0.25 * k, x: CX, y: CY, w: 0 }, { t: o + 0.6 * k, w: d, e: pop }, { t: o + 0.75 * k, x: CX }, { t: o + 1.3 * k, x: mx, e: mv }], { name: s.name, logo: s.logo, ...(onSweep ? { plain: true } : {}) }))
   const nx0 = CX + d / 2 + 26 - nw * 0.9
   const nx1 = mx + d / 2 + 26
-  els.push(el(nm, "text", rise ? S - T / 2 : o + 0.7 * k, E + T / 2, 21, rise ? [{ t: S - T / 2, x: nx1, y: CY + 30, blur: 8, o: 0, fill: INK }, { t: o + 0.3, y: CY, blur: 0, o: 1 }] : [{ t: o + 0.75 * k, x: nx0, y: CY, cx: CX + d / 2, fill: INK }, { t: o + 1.3 * k, x: nx1, cx: mx + d / 2, e: mv }, { t: o + 1.65 * k, fill: INK }, { t: o + 1.95 * k, fill: WHITE }], { text: s.name, size: fs, weight: 600, color: INK, align: "left" }))
+  els.push(el(nm, "text", rise ? S - T / 2 : o + 0.7 * k, E + T / 2, 21, rise ? [{ t: S - T / 2, x: nx1, y: CY + 30, blur: 8, o: 0, fill: onSweep ? WHITE : INK }, { t: o + 0.3, y: CY, blur: 0, o: 1 }] : [{ t: o + 0.75 * k, x: nx0, y: CY, cx: CX + d / 2, fill: INK }, { t: o + 1.3 * k, x: nx1, cx: mx + d / 2, e: mv }, { t: o + 1.65 * k, fill: INK }, { t: o + 1.95 * k, fill: WHITE }], { text: s.name, size: fs, weight: 600, color: INK, align: "left" }))
   if (rise) enter.push(m, nm)
+  if (onSweep) {
+    // the reference's logo on its blue: the mark pops in (0.3 s, expo), then the name is typed beside it at ~19 a second
+    const mk = els.find((e) => e.id === m)!
+    mk.keys = [{ t: S - T / 2, x: mx, y: CY, w: d, o: 0, s: 0.6 }, { t: o, o: 1 }, { t: o + MEASURED.pop, s: 1, e: "out" }]
+    const typedAt = o + MEASURED.pop
+    const typedEnd = typedAt + s.name.length / (MEASURED.typeCps * st.speed)
+    const nmEl = els.find((e) => e.id === nm)!
+    nmEl.keys = [{ t: S - T / 2, x: nx1, y: CY, o: 1, fill: WHITE, typed: 0 }, { t: typedAt, typed: 0 }, { t: typedEnd, typed: s.name.length, e: "linear" }]
+    nmEl.c = { ...(nmEl.c ?? {}), align: "left" }
+    return { els, cam: [{ t: o, ...REST }], dof: [{ t: o, k: 0 }], ground, enter: [m], leave: [m, nm], done: typedEnd, frame: REST, still: true, lineEnd: { x: mx + d / 2 + 26 + nw + 16, y: CY } }
+  }
   const pill = `b${x.i}p`
   const pw = total + 64
   els.push(el(pill, "box", o + 1.2 * k, E + T / 2, 15, [{ t: o + 1.2 * k, x: mx, y: CY, w: d + 14, h: 140, r: 70, fill: "#e4e4e7", o: 0 }, { t: o + 1.32 * k, o: 1 }, { t: o + 1.7 * k, x: CX, w: pw, fill: "#e4e4e7", ...(soft(st, "out") ? { e: "out" as Ease } : {}) }, { t: o + 1.95 * k, fill: INK }]))
@@ -372,7 +422,7 @@ function component(s: Extract<FlowScene, { kind: "component" }>, x: Ctx): Out {
     const z = Math.min(fit(Math.max(r.w, s.w * 0.55), r.h), 3.2)
     // (one smooth path through every row as it starts: it carries its speed through each, so it moves with the
     // formation and never stops to hold)
-    cam.push({ t: r.at + (i ? 0.05 : -0.05), x: wx(r.x + r.w / 2), y: wy(r.y + r.h / 2), z, rx: ang.rx + 1, ry: ang.ry + (i % 2 ? 3 : -3), rz: 0 })
+    cam.push({ t: r.at + (i ? 0.05 : -0.05), x: wx(r.x + r.w / 2), y: wy(r.y + r.h / 2), z, rx: ang.rx, ry: ang.ry, rz: 0 })
   })
   const zAll = Math.min((0.82 * H) / chh, (0.8 * W) / cw, 1.6)
   const built = Math.max(...a.steps.map((p) => p.at + p.len))
@@ -408,10 +458,10 @@ function engineScene(s: Extract<FlowScene, { kind: "engine" }>, x: Ctx): Out {
     : engine === "mograph" ? mographFor({ accent: x.f.accent, seed, t0, dur, words: s.words, images: s.images })
     : { engine: "satin", accent: x.f.accent, dark: true }
   const spec: EngineSpec = s.engine === "embed" ? embedFor({ slots: (s.slots?.length ? s.slots : [{ engine: "dither" as const }, { engine: "cartoon" as const }]).map((k: { engine: string; subject?: string }, j) => one(k.engine, k.subject, o + j * 0.22)), layout: s.layout as never, style: s.style as never, t0: o, dur }) : one(s.engine, s.subject)
-  const full = s.engine !== "embed"
-  const k = full ? 1.22 : 1
+  // (drawn at the frame's own size: an engine's scene is always square on, so there are no edges to hide)
+  const k = 1
   const id = `en${x.i}`
-  return { els: [el(id, "engine", S - T / 2, E + T / 2, 12, [{ t: S - T / 2, x: CX, y: CY, w: W * k, h: H * k, o: 0 }, { t: o - 0.1, o: 1 }], { spec })], cam: [{ t: o, ...REST }], dof: [{ t: o, k: 0 }], enter: [id], leave: [id], done: o + engineLength(spec), frame: REST, still: true }
+  return { els: [el(id, "engine", S - T / 2, E + T / 2, 12, [{ t: S - T / 2, x: CX, y: CY, w: W * k, h: H * k, o: 0 }, { t: o - 0.1, o: 1 }], { spec })], cam: [{ t: o, ...REST }], dof: [{ t: o, k: 0 }], enter: [id], leave: [id], done: o + engineLength(spec), frame: REST, still: true, exits: endsOnExit(spec) }
 }
 
 /** the product's screen opened from its icon (lifted and tilted, the window swinging in from its corner) or flown in;
@@ -461,12 +511,12 @@ function tour(s: Extract<FlowScene, { kind: "tour" }>, x: Ctx): Out {
   const stops = s.stops?.length ? s.stops : [{ x: 0.28, y: 0.3, z: 2.1 }, { x: 0.66, y: 0.42, z: 1.8 }, { x: 0.5, y: 0.72, z: 2.2 }]
   const pt = (p: { x: number; y: number }) => ({ x: CX - ww / 2 + ww * p.x, y: CY - wh / 2 + wh * p.y })
   const snapE: Ease = st.ease.cam === "smooth" ? "smooth" : "snap"
-  // the whole screen seen at an angle, turning square as it's taken in; each part seen leaning towards the side of
-  // the screen it's on (a part on the left, from the left), as a camera moved round to it would
-  const lean = (p: { x: number; y: number }) => ({ rx: 4 + (0.5 - p.y) * 10, ry: (0.5 - p.x) * 26 })
+  // the whole screen and every part of it seen from the one angle the camera gate gave this product (decide.ts): the
+  // camera snaps from part to part in position and closeness only, never turning between them
+  const lean = (_p: { x: number; y: number }) => ({ rx: ang.rx, ry: ang.ry })
   const ang = x.angle ?? ANGLES.high
-  const view: Framing = { x: CX, y: CY, z: z0 * 0.94, rx: ang.rx + 3, ry: ang.ry * 1.1, rz: ang.rz }
-  const cam: CamKey[] = [{ t: o, ...view }, { t: o + 0.45 * k, x: CX, y: CY, z: z0 * 1.02, rx: ang.rx * 0.45 + 1, ry: ang.ry * 0.45, rz: 0 }]
+  const view: Framing = { x: CX, y: CY, z: z0 * 0.94, rx: ang.rx, ry: ang.ry, rz: 0 }
+  const cam: CamKey[] = [{ t: o, ...view }, { t: o + 0.45 * k, x: CX, y: CY, z: z0 * 1.02 }]
   stops.forEach((p, j) => {
     const t = o + 0.45 * k + j * 1.25 * k
     const q = pt(p)
@@ -475,7 +525,7 @@ function tour(s: Extract<FlowScene, { kind: "tour" }>, x: Ctx): Out {
     cam.push({ t: t + st.camera.snap, x: q.x, y: q.y, z, ...a, e: snapE }, { t: t + 1.25 * k - 0.02, x: q.x + 26, y: q.y + 6, z: z * 1.04, rx: a.rx * 0.8, ry: a.ry * 0.8, e: "linear" })
   })
   const last = o + 0.45 * k + stops.length * 1.25 * k
-  cam.push({ t: last + st.camera.snap, x: CX, y: CY, z: z0, rx: 0, ry: 0, e: snapE })
+  cam.push({ t: last + st.camera.snap, x: CX, y: CY, z: z0, e: snapE })
   // pulled back, it drifts in on the whole screen until the cut takes it (a held screen never sits dead still)
   const rest = E - 0.02 - (last + st.camera.snap)
   const zEnd = z0 * (1 + Math.max(0.025, st.camera.drift) * rest)
@@ -489,7 +539,7 @@ function tour(s: Extract<FlowScene, { kind: "tour" }>, x: Ctx): Out {
     el(cur, "cursor", tp - 0.6 * k, last + 0.2, 40, [{ t: tp - 0.6 * k, x: pp.x + 120, y: pp.y + 90, o: 0, s: 1 }, { t: tp - 0.45 * k, o: 1 }, { t: tp, x: pp.x, y: pp.y, e: "out" }, { t: tp + 0.08, s: 0.85, e: "out" }, { t: tp + 0.25, s: 1, e: "out" }, { t: last, o: 1 }, { t: last + 0.15, o: 0 }]),
     el(`tu${x.i}p`, "glow", tp + 0.05, tp + 0.7, 35, [{ t: tp + 0.05, x: pp.x, y: pp.y, w: 30, o: 0.8, fill: x.f.accent }, { t: tp + 0.65, w: 220, o: 0, e: "out" }]),
   ]
-  return { els, cam, dof: [{ t: o, k: 0.35 }], enter: [win], leave: [win], done: last + st.camera.snap, frame: view, exit: { x: CX, y: rest > 0.3 ? CY - 8 : CY, z: rest > 0.3 ? zEnd : z0, rx: 0, ry: 0 } }
+  return { els, cam, dof: [{ t: o, k: 0.35 }], enter: [win], leave: [win], done: last + st.camera.snap, frame: view, exit: { x: CX, y: rest > 0.3 ? CY - 8 : CY, z: rest > 0.3 ? zEnd : z0, rx: ang.rx, ry: ang.ry } }
 }
 
 /** logos arriving out of a glow to orbit the mark, then spinning up (ease-in), tilting along their way */
@@ -518,7 +568,7 @@ function orbit(s: Extract<FlowScene, { kind: "orbit" }>, x: Ctx): Out {
     for (let q = 1; q <= 10; q++) {
       const t = spin0 + ((spin1 - spin0) * q) / 10
       const u = (q / 10) ** 2.6
-      keys.push({ t, ...at(a0 + turn * u, R), rot: u > 0.5 ? (u - 0.5) * 70 : 0, e: "linear" })
+      keys.push({ t, ...at(a0 + turn * u, R), e: "linear" })
     }
     // spun up, it keeps going at the speed it reached until the cut takes it (it never stops dead in a hold)
     const w = (turn * 2.6) / (spin1 - spin0)
@@ -539,7 +589,7 @@ function cards(s: Extract<FlowScene, { kind: "cards" }>, x: Ctx): Out {
   const skel = x.v === "skeleton"
   const h0 = cardH(s.cards[0])
   const keys: Key[] = [{ t: S - T / 2, x: CX, y: CY, w: skel ? 520 : 900, h: skel ? h0 * 0.62 : h0, r: 24, fill: skel ? "#8b8f8d" : WHITE, lift: 1, o: x.tin === "morph" ? 1 : 0 }, { t: o, o: 1 }]
-  if (skel) keys.push({ t: o + 0.16, w: 900, h: h0, fill: WHITE, e: "snap" }, { t: o + 0.5, rot: -2.5, ty: 6, e: "out" }, { t: o + n * per, rot: -1, ty: 3 })
+  if (skel) keys.push({ t: o + 0.16, w: 900, h: h0, fill: WHITE, e: "snap" })
   const lead = skel ? 0.12 : 0
   const els: El[] = []
   s.cards.forEach((c, j) => {
@@ -686,7 +736,7 @@ export const leadOf = (how: Transition | null, T: number) => (how === "morph" ? 
 
 /** The motion graph of a flow: its scenes built in their variants, joined by their transitions, under the camera the
     camera generator gives it. `needs`: how long each scene has to be to finish its own animation, hold and leave. */
-export function compose(f: Flow, st?: Style): Graph & { choices: ReturnType<typeof choose>; needs: number[]; style: MotionStyle; angles: (string | null)[] } {
+export function compose(f: Flow, st?: Style): Graph & { choices: ReturnType<typeof choose>; needs: number[]; style: MotionStyle; angles: (string | null)[]; plan: CameraDecision[]; exits: boolean[] } {
   const ms = styleOf({ ...f, style: st ?? f.style })
   const T = ms.T
   const ch = choose(f, st)
@@ -718,12 +768,14 @@ export function compose(f: Flow, st?: Style): Graph & { choices: ReturnType<type
   const productWords = [f.name, ...f.scenes.map((s) => (s.kind === "words" ? s.text : ""))].join(" ")
   const groundOf: Ground[] = []
   const frames: Framing[] = []
-  const usedAngles: string[] = []
+  // the camera's decisions (decide.ts): square on words and drawn pictures, an angle for each kind of product kept
+  // all film; the camera (graph.ts camAt) holds the square stretches, so the renderer and the judge do too
+  const plan: CameraDecision[] = cameraPlan(f.scenes, seed)
   const angles: (string | null)[] = []
+  const square: [number, number, number][] = []
   f.scenes.forEach((s, i) => {
-    // a product scene's own camera takes an angle the film hasn't used yet
     const own = s.seed ?? seed
-    const pa = angleFor(s.kind, own + i * 7, usedAngles)
+    const pa = plan[i].square ? null : plan[i].angle
     const x: Ctx = { i, S: at[i], E: at[i] + s.dur, T, v: ch.variants[i], f, st: ms, ink: field.ink, quiet: field.quiet, tin: ch.transitions[i], tout: ch.transitions[i + 1] ?? null, ...(pa ? { angle: ANGLES[pa] } : {}) }
     const o = build(s, x, i)
     // when it's really done: what its builder says, or the last key of its own that stays put when it's made longer
@@ -731,14 +783,11 @@ export function compose(f: Flow, st?: Style): Graph & { choices: ReturnType<type
     // words want reading time from when they start to show
     const said = s.kind === "words" ? s.text : s.kind === "end" ? `${s.lead} ${s.tail} ${s.swap?.join(" ") ?? ""}` : ""
     if (said) o.done = Math.max(o.done, at[i] + T / 2 + TASTE.read.base + said.split(/\s+/).filter(Boolean).length / TASTE.read.wps - ms.hold)
-    // a still scene is seen from an angle, the camera moving through it (a shot: camera.ts)
-    // (the opening is never turned: square on, the camera only pushing in; guardrails.ts holds it to that)
-    const shot = !o.still ? null : i === 0 ? ({ angle: "front", move: "push" } as Shot) : shotFor(s.kind, ms, own + i * 13, shots[i - 1] ?? undefined, usedAngles)
+    // a still scene the camera is square on: a slow push in (or none: an engine's picture moves itself), never turned
+    const shot: Shot | null = !o.still ? null : { angle: "front", move: s.kind === "engine" ? "drift" : "push" }
     shots.push(shot)
-    // the angle this scene is seen from (a scene that keeps the camera square on is seen from the front)
-    const seen = pa ?? shot?.angle ?? (s.kind === "app" ? null : "front")
-    angles.push(seen)
-    if (seen) usedAngles.push(seen)
+    angles.push(plan[i].angle)
+    if (plan[i].square) square.push([at[i], at[i] + s.dur, T / 2])
     frames.push(o.frame)
     if (shot) {
       const span = Math.max(0.3, at[i] + s.dur - leadOf(ch.transitions[i + 1] ?? null, T) - (at[i] + T / 2))
@@ -747,7 +796,7 @@ export function compose(f: Flow, st?: Style): Graph & { choices: ReturnType<type
     }
     // words alone stand on moving graphics (backdrop.ts), quiet where the words are, lifted as each lands
     let g = s.ground as Ground
-    if ((s.kind === "words" || s.kind === "end") && g.tone !== "image") {
+    if ((s.kind === "words" || s.kind === "end") && g.tone !== "image" && ms.backdrop !== false) {
       const beats = o.els.filter((e) => e.kind === "text").flatMap((e) => e.keys.filter((k) => k.reveal !== undefined && k.reveal > 0 && !k.amb).map((k) => k.t)).filter((t, j, a) => a.indexOf(t) === j)
       const dark = g.tone === "dark" || (g.tone === "field" && field.ink.toLowerCase() === "#ffffff")
       const tw = said ? Math.min(0.46, textW(said, 68) / 2 / W) : 0.3
@@ -818,7 +867,8 @@ export function compose(f: Flow, st?: Style): Graph & { choices: ReturnType<type
       // a disc of the next ground from the middle: soft-edged (radial), with an organic bleeding edge (ink), or a dot
       // swelling out from between the words into the whole frame (fill: the reference's reveal)
       const into: Ease = ms.ease.morph === "smooth" ? "smooth" : "in"
-      const from = how === "fill" ? { x: CX, y: CY, w: 18 } : how === "ink" ? { x: CX - 140, y: CY + 60, w: 80 } : { x: CX, y: CY, w: 60 }
+      // (a fill's dot starts where the line ends, past its last word, never on top of one)
+      const from = how === "fill" ? { x: A.lineEnd?.x ?? CX, y: A.lineEnd?.y ?? CY, w: 18 } : how === "ink" ? { x: CX - 140, y: CY + 60, w: 80 } : { x: CX, y: CY, w: 60 }
       cover(i, C, from, how === "fill" ? C - T / 2 - 0.3 : C - T / 2, C + T / 2, into)
       const cv = els[els.length - 1]
       cv.c = { edge: how === "radial" ? "soft" : how === "ink" ? "ink" : "orb", accent: f.accent }
@@ -868,8 +918,8 @@ export function compose(f: Flow, st?: Style): Graph & { choices: ReturnType<type
   })
   grounds.sort((a, b) => a.t - b.t)
   // how long each scene must be: its own animation, the style's hold, then the lead its way out needs
-  const needs = built.map((o, i) => Math.round((o.done - at[i] + ms.hold + leadOf(ch.transitions[i + 1] ?? null, T) + (i === 0 ? 0 : 0)) * 100) / 100)
-  return { dur, els, cam, dof, grounds, cuts, accent: f.accent, ink: field.ink, quiet: field.quiet, name: f.name, lag: ms.lag, choices: ch, needs, style: ms, angles }
+  const needs = built.map((o, i) => Math.round((o.done - at[i] + (o.exits ? 0 : ms.hold) + leadOf(ch.transitions[i + 1] ?? null, T)) * 100) / 100)
+  return { dur, els, cam, dof, grounds, cuts, accent: f.accent, ink: field.ink, quiet: field.quiet, name: f.name, lag: ms.lag, choices: ch, needs, style: ms, angles, square, plan, exits: built.map((o) => !!o.exits) }
 }
 
 /** One scene drawn again: a new seed of its own (its variant, its shot, its backdrop, its engine's composition, the cut
@@ -889,7 +939,7 @@ export function review(f: Flow): { graph: ReturnType<typeof compose>; verdict: V
   const g = compose(f)
   const at = f.scenes.reduce<number[]>((a, s, i) => [...a, i ? a[i - 1] + f.scenes[i - 1].dur : 0], [])
   const lead = f.scenes.map((_, i) => leadOf(g.choices.transitions[i + 1] ?? null, g.style.T))
-  const done = g.needs.map((n, i) => at[i] + n - g.style.hold - lead[i])
+  const done = g.needs.map((n, i) => at[i] + n - (holdOf(g, i) ?? g.style.hold) - lead[i])
   const verdict = judge(g, {
     at,
     dur: f.scenes.map((s) => s.dur),
@@ -900,12 +950,17 @@ export function review(f: Flow): { graph: ReturnType<typeof compose>; verdict: V
     transitions: g.choices.transitions,
     words: f.scenes.map((s) => (s.kind === "words" ? s.text : null)),
     angles: g.angles,
+    square: g.plan.map((d) => d.square),
+    holds: g.exits.map((x) => (x ? 0 : g.style.hold)),
+    T: g.style.T,
     fields: f.scenes.map((s, i) => (s.ground.tone === "field" ? { at: at[i], colors: composedField(f.accent, { variant: s.ground.variant, dark: f.dark }).blobs.filter((b) => b.a > 0.15).map((b) => b.color) } : null)).filter((x): x is { at: number; colors: string[] } => !!x),
     product: f.scenes.map((s) => (s.kind === "panel" ? s.panel.src : s.kind === "component" ? s.src : s.kind === "tour" || s.kind === "app" ? s.media : "n/a")),
     brandHue: hueOfHex(f.accent),
   })
   return { graph: g, verdict }
 }
+/** a scene's hold before it leaves: the style's, or none when it ends by emptying or filling the frame */
+const holdOf = (g: ReturnType<typeof compose>, i: number) => (g.exits?.[i] ? 0 : undefined)
 const hueOfHex = (c: string) => {
   const m = /^#([0-9a-f]{6})$/i.exec(c)
   if (!m) return undefined

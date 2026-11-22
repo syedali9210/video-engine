@@ -53,14 +53,16 @@ export type BackdropKind = (typeof BACKDROPS)[number]
 export type Backdrop = { kind: BackdropKind; colors: string[]; dark: boolean; speed: number; seed: number; beats: number[]; quiet: { x: number; y: number; w: number; h: number }; amount: number; t0: number }
 /** `motion`: moving graphics over a ground under words alone */
 /** a field's `finish`: satin (the default: folds, sheen and a weave) or matte (the plain composed field) */
-export type Ground = ({ tone: "field"; variant: string; grain?: number; finish?: "satin" | "matte" } | { tone: "white" } | { tone: "dark" } | { tone: "light" } | { tone: "image"; src: string; ink?: string; focus?: { x: number; y: number } }) & { motion?: Backdrop }
+export type Ground = ({ tone: "field"; variant: string; grain?: number; finish?: "satin" | "matte" } | { tone: "white" } | { tone: "dark" } | { tone: "light" } | { tone: "gradient" } | { tone: "image"; src: string; ink?: string; focus?: { x: number; y: number } }) & { motion?: Backdrop }
 /** a ground from `t`, blended in over `blend` s (0: at once: under an iris that already covers the frame) */
 export type GroundKey = { t: number; g: Ground; blend: number }
 export type Cut = { t: number; name: string; kind: string; transition: string; meaning?: unknown }
 /** depth of field at the frame's edges, by time (0–1) */
 export type DofKey = { t: number; k: number }
 /** `lag`: how far behind its path the camera trails (s): a soft film floats, a snappy one doesn't */
-export type Graph = { dur: number; els: El[]; cam: CamKey[]; grounds: GroundKey[]; dof: DofKey[]; cuts: Cut[]; accent: string; ink: string; quiet: string; name: string; lag?: number }
+/** `square`: stretches the camera is square in (words, drawn pictures: decide.ts cameraPlan): [from, to, how long it
+    eases into and out of square]; the camera itself (camAt) holds to them, so the renderer and the judge both do */
+export type Graph = { dur: number; els: El[]; cam: CamKey[]; grounds: GroundKey[]; dof: DofKey[]; cuts: Cut[]; accent: string; ink: string; quiet: string; name: string; lag?: number; square?: [number, number, number][] }
 
 /* ---------------- the curve ---------------- */
 
@@ -197,9 +199,29 @@ export function followed(cam: CamKey[], t: number): string | null {
   }
   return null
 }
+/** how square the camera must be at t (0: free, 1: square), from the film's square stretches */
+export function squareAt(sq: Graph["square"], t: number): number {
+  let k = 0
+  for (const [a, b, r] of sq ?? []) {
+    if (t < a - r || t > b + r) continue
+    const e = (u: number) => {
+      const x = Math.max(0, Math.min(1, u))
+      return x * x * (3 - 2 * x)
+    }
+    k = Math.max(k, r <= 0 ? 1 : Math.min(e((t - (a - r)) / r), e((b + r - t) / r)))
+  }
+  return k
+}
+
 /** The camera: its target, followed with a little lag (`lag` s: a quarter second by default, the nearest weighing
-    most; 0: on its path exactly, every snap a snap). Pure in t. */
-export function camAt(cam: CamKey[], t: number, focus?: (id: string, t: number) => View | null, lag = 0.26): View {
+    most; 0: on its path exactly, every snap a snap), square where the film says (`square`), and never rolled. Pure
+    in t. */
+export function camAt(cam: CamKey[], t: number, focus?: (id: string, t: number) => View | null, lag = 0.26, square?: Graph["square"]): View {
+  const v = lagged(cam, t, focus, lag)
+  const k = squareAt(square, t)
+  return { ...v, rx: v.rx * (1 - k), ry: v.ry * (1 - k), rz: 0 }
+}
+function lagged(cam: CamKey[], t: number, focus: ((id: string, t: number) => View | null) | undefined, lag: number): View {
   if (lag <= 0.005) return camTarget(cam, t, focus)
   const acc: View = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 }
   let sw = 0

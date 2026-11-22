@@ -56,8 +56,8 @@ export default function FlowFilm({ p = defaults }: { p?: Params }) {
     },
     [tr],
   );
-  const v = camAt(g.cam, t, focus, g.lag);
-  const v0 = camAt(g.cam, Math.max(0, t - 1 / 60), focus, g.lag);
+  const v = camAt(g.cam, t, focus, g.lag, g.square);
+  const v0 = camAt(g.cam, Math.max(0, t - 1 / 60), focus, g.lag, g.square);
   const world = `translate(${W0 / 2}px, ${H0 / 2}px) rotateZ(${v.rz}deg) rotateX(${v.rx}deg) rotateY(${v.ry}deg) scale(${v.z}) translate(${-v.x}px, ${-v.y}px)`;
   const shift = { x: -(v.x - W0 / 2) * 0.06 * v.z, y: -(v.y - H0 / 2) * 0.06 * v.z };
   const live = alive(g, t);

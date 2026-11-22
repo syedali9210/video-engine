@@ -10,8 +10,10 @@ import type { El, Ground, P } from "../../studio/graph";
 import { FieldView } from "../_film/field";
 import { BackdropView, type Cam } from "../_film/backdrop";
 import { AssemblyView } from "../_film/assembly";
-import { EngineView } from "../_film/engines";
+import { EngineView, MovingGradient } from "../_film/engines";
+import { SWEEP, TEXT_KINDS, ramps } from "../../studio/decide";
 import type { EngineSpec } from "../../studio/engines";
+
 import type { Assembly } from "../../studio/assemble";
 import { Cursor, Slot, alpha, hexMix, measure } from "../_film/kit";
 import { PanelBody, type PanelState } from "../film-unfold/view";
@@ -44,6 +46,16 @@ function Plain({ g, t, accent, shift }: { g: Ground; t: number; accent: string; 
   const field = useMemo(() => (g.tone === "field" ? composedField(accent, { variant: g.variant as Composition }) : null), [g, accent]);
   const satin = useMemo(() => (g.tone === "field" && g.finish !== "matte" ? satinField(accent, { variant: g.variant as Composition }) : null), [g, accent]);
   if (satin) return <SatinView s={satin} t={t} shift={shift} />;
+  // the brand's sweep: the same moving gradient a fill swells into (decide.ts SWEEP), so the cut onto it is seamless
+  if (g.tone === "gradient")
+    return (
+      <svg viewBox="0 0 1920 1080" preserveAspectRatio="none" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
+        <defs>
+          <MovingGradient id="flow-sweep" ramp={[...ramps(accent).hero].reverse()} t={t} angle={SWEEP.angle} span={SWEEP.span} speed={SWEEP.speed} />
+        </defs>
+        <rect width="1920" height="1080" fill="url(#flow-sweep)" />
+      </svg>
+    );
   if (g.tone === "field" && field) return <FieldView field={field} t={t} grain={g.grain ?? 0} shift={shift} />;
   if (g.tone === "image") {
     // a picture of the library's: cover, drifting slowly closer, a little behind the camera's moves
@@ -180,7 +192,9 @@ export const buildClock = (b: number) => 0.55 + Math.max(0, Math.min(1, b)) * (6
 /* ---------------- one element ---------------- */
 
 /** An element drawn at its state `p` (motion blur from how far it moved since the frame before). `mb`: that blur. */
-export function ElView({ e, p, t, mb, accent, panel, panelP, zHand }: { e: El; p: P; t: number; mb: number; accent: string; panel?: PanelState; panelP?: UnfoldParams; zHand?: number }) {
+export function ElView({ e, p: raw, t, mb, accent, panel, panelP, zHand }: { e: El; p: P; t: number; mb: number; accent: string; panel?: PanelState; panelP?: UnfoldParams; zHand?: number }) {
+  // a thing with words on it is never turned, whatever its keys say (decide.ts)
+  const p = TEXT_KINDS.has(e.kind) ? { ...raw, rot: 0, tx: 0, ty: 0 } : raw;
   const c = (e.c ?? {}) as Record<string, unknown>;
   const blur = p.blur + mb;
   const base: CSSProperties = { position: "absolute", opacity: p.o, filter: blurOf(blur) };
@@ -229,7 +243,7 @@ export function ElView({ e, p, t, mb, accent, panel, panelP, zHand }: { e: El; p
       const typed = p.typed < 1e5 ? p.typed + (tl && t > tl.t ? (t - tl.t) * Math.max(20, cps) : 0) : undefined;
       const byWord = c.mode === "words";
       body = (
-        <div style={{ ...base, left, top, width, transformOrigin: align === "center" ? "50% 50%" : align === "right" ? "100% 50%" : "0 50%", transform: `scale(${p.s}) rotate(${p.rot}deg)`, fontFamily: SANS, fontSize: size, fontWeight: weight, letterSpacing: size > 40 ? "-0.025em" : "-0.01em", lineHeight: c.top ? 1.36 : 1.3, color, whiteSpace: c.width ? "normal" : "nowrap", clipPath: clip ? `inset(-20% -10% -20% ${clip}px)` : undefined, ...(byWord ? {} : wipe(p.reveal)) }}>
+        <div style={{ ...base, left, top, width, transformOrigin: align === "center" ? "50% 50%" : align === "right" ? "100% 50%" : "0 50%", transform: `scale(${p.s}) rotate(${p.rot}deg)`, fontFamily: SANS, fontSize: size, fontWeight: weight, letterSpacing: size > 40 ? "-0.025em" : "-0.01em", lineHeight: c.top ? 1.36 : 1.3, color, textAlign: align as CSSProperties["textAlign"], whiteSpace: c.width ? "normal" : "nowrap", clipPath: clip ? `inset(-20% -10% -20% ${clip}px)` : undefined, ...(byWord ? {} : wipe(p.reveal)) }}>
           {typed !== undefined ? <Stream text={text} n={typed} tail={String(c.tail ?? accent)} /> : byWord ? <ByWord text={text} k={p.reveal} from={Number(c.accentFrom ?? 1e9)} accent={hexMix(String(c.accent ?? accent), WHITE, 0.25)} /> : text}
         </div>
       );

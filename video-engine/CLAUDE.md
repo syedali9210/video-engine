@@ -58,6 +58,17 @@ next scene, which is everything the generator exists to prevent.
   - then the button is pressed.
 - **Rendering** (`src/animations/film-flow`): grounds and backdrops move against the camera's angle (parallax).
 
+## Decisions by rule (`src/studio/decide.ts`), switched until they pass (`src/studio/steer.ts`)
+
+- **Text is never turned:** no tilted words, no roll, no turning variant.
+- **The camera stays square** on words and drawn pictures. Only the product is seen at an angle, one side per product
+  all film.
+- **Every shape is a moving gradient** from the brand's ramp or the data accent's, never flat.
+- **Failed gates are switched, not argued:** every film is steered until its gates pass.
+
+Timings come from measured references (`styles.ts` `MEASURED`). Measure a new reference the same way (tracked pixels,
+fitted curves) before building to it.
+
 ## The guardrails (`src/studio/guardrails.ts`): taste, written down
 
 Every film is judged against these before it's made:
