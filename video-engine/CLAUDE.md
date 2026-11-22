@@ -25,7 +25,10 @@ next scene, which is everything the generator exists to prevent.
      - `dither`: butterfly, flower, orb or ripple;
      - `cartoon`: flower, blob or doodles;
      - `mograph`: panels, with `words` and `images`;
-     - `embed`: `slots` of engines in a `layout` and `style`.
+     - `embed`: `slots` of engines in a `layout` and `style`;
+     - `geometry`: `numbers`, `words` or a `reveal` pair.
+   - Cuts come from the transition engine (`src/studio/transitions.ts`); set one by hand only for a reason.
+   - Templates for every style and engine are in `src/studio/flowTemplates.ts`.
    - `dur` is a minimum. The generator lengthens every scene until its own animation has finished and held, so never
      shorten one to make a length: change the plan.
    - Example: `.engine-data/films/plans/video-engine-launch-v2.json`.

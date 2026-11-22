@@ -16,7 +16,7 @@
 import type { Ease } from "./graph.ts"
 import type { Profile } from "./pace.ts"
 
-export type Cut = "morph" | "iris" | "push" | "blur" | "slide" | "snap" | "dot" | "wipe" | "sweep"
+export type Cut = "morph" | "iris" | "push" | "blur" | "slide" | "snap" | "dot" | "wipe" | "sweep" | "dissolve" | "radial" | "ink" | "burn" | "glitch" | "flash" | "chroma" | "fill" | "bars"
 export type Words = "wipe" | "word" | "swap" | "rotate"
 export type MotionStyle = {
   id: string

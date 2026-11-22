@@ -626,7 +626,49 @@ picture, each a generator and a renderer:
 - **embed:** any of these, or the satin, in styled frames (glass, flat, device, polaroid), laid out full, as a card,
   side by side, in a grid or picture-in-picture.
 
-`.engine-data/films/plans/engines-demo.json` shows each.
+- **geometry:** the reference "deconstruct" film's moves, worked out from what the scene says:
+  - glyphs gathering into "< your words >";
+  - numbers as a cluster of dots spreading into a row, each dot stretching into a hanging bar its value's height, then
+    the figures rolling in an odometer column with words swapping beside a star;
+  - dashes streaming past with motion blur;
+  - a dot between two words swelling until it's the frame (and the cut after it is a plain one).
+
+Nothing in an engine is placed by hand:
+- cartoon scatters are thrown from a seed and kept clear of the middle and of each other;
+- motion-graphics beats come from a grammar (split, merge, focus, even out, slide) filled from your words and pictures;
+- dither subjects take their petals and wings from the seed;
+- every engine takes its own time, from its content, so the scene is fitted round it.
+
+`.engine-data/films/plans/engines-demo.json` and `deconstruct.json` show them.
+
+**The transition engine** (`src/studio/transitions.ts`). Every transition, with what it's for (its family, its
+energy, whether it covers the frame):
+- **Kept from before:** morph, snap, blur, push, slide, sweep, iris, wipe, dot.
+- **New:** dissolve, radial wipe, ink bleed, the dot fill, bars, film burn, glitch, chromatic aberration and mask
+  flash.
+
+Each cut is scored, not drawn at random:
+- a shape handed on morphs;
+- a change of ground is best carried by a cover;
+- words into words blur or dissolve;
+- a reveal swells a dot or opens radially;
+- dither glitches, cartoons bleed ink, panels slide, geometry fills;
+- the tone sets the energy, and the style's signature weighs in;
+- a soft film never cuts hard, and there's never the same cut three times running.
+
+Effects (burn, glitch, chroma, flash) are drawn over the whole frame by film-flow's effects layer.
+
+**In the Studio**, a scene of a generated film has:
+- **Regenerate this scene:** a new seed for that scene alone (its variant, angle, look, engine composition and the
+  cut into it), with the rest of the film kept.
+- **Into this scene:** the transition catalogue as swatch cards, the engine's pick marked, any other set by hand.
+
+While a film renders, the canvas and the progress card say which scene is being made, with a line about it
+("Persuading circles to become lines…").
+
+**Templates** (`src/studio/flowTemplates.ts`): one per motion style (soft, kinetic, tour, orbit, call to action) and
+one per engine (Dither, Cartoon, Panels, Deconstruct, Embeds). Each is the shape of a story, filled from the product's
+own copy and brand.
 
 **Backdrops** (`src/studio/backdrop.ts`, drawn by `src/animations/_film/backdrop.tsx`). A scene of words alone stands on
 moving graphics, so it's never a still:

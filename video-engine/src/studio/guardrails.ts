@@ -107,10 +107,11 @@ export function judge(g: Graph, p: Plan): Verdict {
       const s = sample(trs.get(e.id)!, t)
       return [s.x, s.y, s.w, s.h, s.o * 50, s.s * 200, s.rot * 4, s.reveal * 60, s.typed, s.build * 200, s.blur * 4, s.tx * 4, s.ty * 4].map((n) => Math.round(n)).join(",")
     }).join(";")
-    // (a ground with moving graphics is never still; a component being built moves on its own clock)
+    // (a ground with moving graphics is never still; a component being built, or an engine's picture, moves on its own
+    // clock)
     const building = alive(g, t).some((e) => {
       const a = e.c?.a as { grow?: [number, number, number][]; end?: number } | undefined
-      return e.kind === "assembly" && !!a?.grow && t >= a.grow[0][0] && t <= (a.end ?? 0)
+      return (e.kind === "assembly" && !!a?.grow && t >= a.grow[0][0] && t <= (a.end ?? 0)) || e.kind === "engine"
     })
     const moving = building || (hasMotion && g.grounds.some((x) => x.g.motion && x.t <= t && (g.grounds.find((y) => y.t > x.t)?.t ?? Infinity) > t))
     if (sig === prev && !moving) stillFrom ??= t - step
@@ -158,7 +159,7 @@ export function judge(g: Graph, p: Plan): Verdict {
   // cuts: never three alike running
   for (let i = 2; i < p.transitions.length; i++) {
     const [a, b, c] = [p.transitions[i - 2], p.transitions[i - 1], p.transitions[i]]
-    if (a && a === b && b === c) add({ rule: "cuts", level: "warn", scene: i, text: `three ${c} cuts running into scene ${i + 1}` })
+    if (a && a === b && b === c && c !== "morph") add({ rule: "cuts", level: "warn", scene: i, text: `three ${c} cuts running into scene ${i + 1}` })
   }
   // the product as itself
   p.kinds.forEach((k, i) => {

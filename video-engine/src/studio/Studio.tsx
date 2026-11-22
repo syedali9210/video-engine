@@ -64,6 +64,7 @@ import { groundOfStack } from "./gradients"
 import { AnimateSection, CursorPanel, DesignSection, ShapePanel } from "./Motion"
 import { newPaint } from "./paint"
 import { FxFields, anyFx } from "./fx"
+import { FlowSceneTools } from "./FlowTools"
 import { ANGLES, MOTIONS, angle, type AngleId, type MotionId } from "./poses"
 import type { Sel } from "./Stage"
 
@@ -499,12 +500,17 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
             return film && film.kind === "component" ? <Hint>Its motion plays at {Math.round((film.rate ?? 1) * 100)}% speed to fill {scene.duration.toFixed(1)} s.</Hint> : null
           })()}
         </Stack>
-        {i > 0 && (
-          <>
-            <p className="pb-1.5 pt-3 text-caption text-fg-3">Into this scene</p>
-            <Choices label="Transition" value={scene.transition} options={TRANSITIONS} set={(t) => set({ transition: t })} cols={3} show={5} />
-            <TryCuts x={x} scene={scene} i={i} />
-          </>
+        {/* a scene of a film the generator made: drawn again on its own, the cut into it from the transition engine */}
+        {cut?.anim === "film-flow" ? (
+          <FlowSceneTools cut={cut} setComp={x.setComp} />
+        ) : (
+          i > 0 && (
+            <>
+              <p className="pb-1.5 pt-3 text-caption text-fg-3">Into this scene</p>
+              <Choices label="Transition" value={scene.transition} options={TRANSITIONS} set={(t) => set({ transition: t })} cols={3} show={5} />
+              <TryCuts x={x} scene={scene} i={i} />
+            </>
+          )
         )}
         {cut && (
           <>

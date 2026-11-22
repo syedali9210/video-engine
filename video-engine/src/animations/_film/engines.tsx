@@ -1,7 +1,7 @@
 // The engines drawn (src/studio/engines.ts says what): dither, cartoon, motion graphics in panels, and embeds of any of
 // them in styled frames. Each fills the box it's given and is a pure function of the clock (frame-exact for export).
 import { useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
-import type { CartoonSpec, DitherSpec, EmbedSpec, EngineSpec, MographSpec, Shape } from "../../studio/engines";
+import { rng, type CartoonSpec, type DitherSpec, type EmbedSpec, type EngineSpec, type GeometrySpec, type MographSpec, type Shape } from "../../studio/engines";
 import { satinField } from "../../studio/field";
 import { SatinView } from "./satin";
 
@@ -29,7 +29,8 @@ const wob = (i: number, k: number, seed: number) => {
 const BAYER = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21].map((v) => (v + 0.5) / 64);
 
 /** how light the subject is at (u, v) (−1…1 down the height, wider across), t seconds in */
-function lightAt(s: DitherSpec["subject"], u: number, v: number, t: number): number {
+function lightAt(d: DitherSpec, u: number, v: number, t: number): number {
+  const s = d.subject;
   const open = ease(t / 1.6);
   if (s === "butterfly") {
     // its wings: the butterfly curve, folded shut at first, opening, then flapping; eyespots, a dark body
@@ -38,7 +39,7 @@ function lightAt(s: DitherSpec["subject"], u: number, v: number, t: number): num
     const y = -v + 0.15;
     const r = Math.hypot(x, y);
     const th = Math.atan2(y, Math.abs(x));
-    const R = 0.24 * (Math.exp(Math.sin(th)) - 2 * Math.cos(4 * th) + Math.sin((2 * th - Math.PI) / 24) ** 5);
+    const R = 0.21 * d.wing * (Math.exp(Math.sin(th)) - 2 * Math.cos(4 * th) + Math.sin((2 * th - Math.PI) / 24) ** 5);
     if (Math.abs(u) < 0.025 && Math.abs(v) < 0.42) return 0.06;
     if (r > R) return 0;
     const spot = Math.hypot(Math.abs(x) - 0.33, y - 0.18) < 0.09 || Math.hypot(Math.abs(x) - 0.22, y + 0.28) < 0.06 ? 0.1 : 0;
@@ -47,11 +48,12 @@ function lightAt(s: DitherSpec["subject"], u: number, v: number, t: number): num
   if (s === "flower") {
     // petals unfolding from a bud, an inner ring after the outer, the centre a dotted disc
     const r = Math.hypot(u, v);
-    const th = Math.atan2(v, u) + t * 0.15;
+    const th = Math.atan2(v, u) + t * d.spin;
     const disc = 0.1 + 0.03 * open;
     if (r < disc) return 0.25 + 0.5 * ((Math.floor((u + 1) * 40) + Math.floor((v + 1) * 40)) % 2);
     let best = 0;
-    for (const [n, len, lag, rot] of [[7, 0.82, 0, 0], [7, 0.5, 0.35, Math.PI / 7]] as const) {
+    const rings: [number, number, number, number][] = [[d.petals, 0.82, 0, 0], ...(d.layers > 1 ? [[d.petals, 0.5, 0.35, Math.PI / d.petals] as [number, number, number, number]] : [])];
+    for (const [n, len, lag, rot] of rings) {
       const o = ease((t - lag) / 1.7);
       const L = disc + (len - disc) * o;
       const a = (((th + rot) % ((2 * Math.PI) / n)) + (2 * Math.PI) / n) % ((2 * Math.PI) / n) - Math.PI / n;
@@ -97,7 +99,7 @@ export function DitherView({ s, t, w, h }: { s: DitherSpec; t: number; w: number
       for (let x = 0; x < gw; x++) {
         const u = ((x + 0.5) / gw - 0.5) * 2 * asp;
         const v = ((y + 0.5) / gh - 0.5) * 2;
-        const L = lightAt(s.subject, u * 1.05, v * 1.05, tt);
+        const L = lightAt(s, u * 1.05, v * 1.05, tt);
         const on = L > BAYER[(y % 8) * 8 + (x % 8)];
         const c = on ? ink : paper;
         const i = (y * gw + x) * 4;
@@ -150,13 +152,13 @@ export function CartoonView({ s, t }: { s: CartoonSpec; t: number }) {
   const cy = H / 2;
   const lines: ReactNode[] = [];
   if (s.pattern === "rings")
-    for (let i = 0; i < 14; i++) lines.push(<path key={i} d={loop(cx - 80, cy + 20, 90 + i * 120 + ((tt * 30) % 120), 55 + i * 78 + ((tt * 20) % 78), k, s.seed + i)} fill="none" stroke={s.lines} strokeWidth={9} />);
+    for (let i = 0; i < 14; i++) lines.push(<path key={i} d={loop(s.ring[0] * W, s.ring[1] * H, 90 + i * 120 + ((tt * 30) % 120), 55 + i * 78 + ((tt * 20) % 78), k, s.seed + i, s.wobble)} fill="none" stroke={s.lines} strokeWidth={9} />);
   else
     for (let i = -10; i < 22; i++) {
       let d = "";
       for (let j = 0; j <= 40; j++) {
         const x = -200 + j * 60;
-        const y = i * 70 + x * 0.55 + Math.sin(j * 0.6 + i) * 14 + wob(j, k, s.seed + i) * 5 - ((tt * 40) % 70);
+        const y = i * 70 + x * s.slope + Math.sin(j * 0.6 + i) * 14 + wob(j, k, s.seed + i) * s.wobble - ((tt * 40) % 70);
         d += `${j ? "L" : "M"}${x},${y.toFixed(1)}`;
       }
       lines.push(<path key={i} d={d} fill="none" stroke={s.lines} strokeWidth={9} strokeLinecap="round" />);
@@ -164,7 +166,7 @@ export function CartoonView({ s, t }: { s: CartoonSpec; t: number }) {
   let subject: ReactNode = null;
   if (s.subject === "flower") {
     // one white line drawing itself into a flower, then breathing
-    const d = flowerPath(cx, cy, 150, 5, k, s.seed);
+    const d = flowerPath(cx, cy, 150, s.petals, k, s.seed);
     const len = 2600;
     const on = ease(tt / 1.8);
     subject = <path d={d} fill="none" stroke={s.ink} strokeWidth={14} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={len} strokeDashoffset={len * (1 - on)} transform={`rotate(${(-20 * (1 - on)).toFixed(1)} ${cx} ${cy})`} />;
@@ -176,7 +178,7 @@ export function CartoonView({ s, t }: { s: CartoonSpec; t: number }) {
       <g>
         <g style={{ transformOrigin: `${cx}px ${cy}px`, transform: pop(a) }}>
           <path d={loop(cx, cy, 190, 175, k, s.seed, 18)} fill={s.fills[1]} />
-          <path d={flowerPath(cx, cy, 105, 5, k, s.seed + 3)} fill={s.fills[4]} />
+          <path d={flowerPath(cx, cy, 105, s.petals, k, s.seed + 3)} fill={s.fills[4]} />
           <circle cx={cx} cy={cy} r={34} fill={s.fills[3]} />
         </g>
         {b > 0 && (
@@ -187,32 +189,37 @@ export function CartoonView({ s, t }: { s: CartoonSpec; t: number }) {
         )}
       </g>
     );
-  } else {
-    // doodles round the middle: cards popping in, outlined flowers drawing themselves
-    const cards = [[-560, -170, 230, 330, 0], [-430, 40, 330, 230, 1], [440, -230, 300, 170, 2], [500, 70, 190, 200, 0]] as const;
-    const flowers = [[-300, -210, 70], [-150, -260, 48], [330, 170, 60], [-260, 220, 58], [180, -250, 44]] as const;
-    subject = (
-      <g>
-        {cards.map(([x, y, w, h, f], i) => {
-          const u = Math.min(1, Math.max(0, (tt - i * 0.18) / 0.5));
-          return (
-            <g key={i} style={{ transformOrigin: `${cx + x + w / 2}px ${cy + y + h / 2}px`, transform: `${pop(u)} rotate(${(wob(i, Math.floor(k / 4), s.seed) * 6).toFixed(1)}deg)` }}>
-              <rect x={cx + x} y={cy + y} width={w} height={h} rx={10} fill={s.fills[f]} />
-              <path d={loop(cx + x + w / 2, cy + y + h / 2, w * 0.28, h * 0.24, k, s.seed + i, 8)} fill="none" stroke={s.fills[4]} strokeWidth={8} />
-            </g>
-          );
-        })}
-        {flowers.map(([x, y, r], i) => {
-          const on = ease((tt - 0.5 - i * 0.15) / 0.9);
-          return <path key={`f${i}`} d={flowerPath(cx + x, cy + y, r, 5, k, s.seed + 20 + i)} fill="none" stroke={s.fills[2]} strokeWidth={6} strokeDasharray={1400} strokeDashoffset={1400 * (1 - on)} />;
-        })}
-      </g>
-    );
   }
+  // the generated pieces round the middle: cards popping in, flowers drawing themselves in outline, blobs wobbling in
+  const items = s.items.map((it, i) => {
+    const x = it.x * W;
+    const y = it.y * H;
+    const w = it.w * W;
+    const h = it.h * H;
+    const u = Math.min(1, Math.max(0, (tt - it.at) / 0.5));
+    if (u <= 0) return null;
+    if (it.kind === "card")
+      return (
+        <g key={i} style={{ transformOrigin: `${x}px ${y}px`, transform: `${pop(u)} rotate(${(it.turn + wob(i, Math.floor(k / 4), s.seed) * 4).toFixed(1)}deg)` }}>
+          <rect x={x - w / 2} y={y - h / 2} width={w} height={h} rx={10} fill={s.fills[it.fill]} />
+          <path d={loop(x, y, w * 0.28, h * 0.24, k, s.seed + i, 8)} fill="none" stroke={s.fills[4]} strokeWidth={8} />
+        </g>
+      );
+    if (it.kind === "blob")
+      return (
+        <g key={i} style={{ transformOrigin: `${x}px ${y}px`, transform: pop(u) }}>
+          <path d={loop(x, y, w * 0.6, w * 0.55, k, s.seed + 40 + i, 10)} fill={s.fills[1]} />
+          <circle cx={x} cy={y} r={w * 0.16} fill={s.fills[3]} />
+        </g>
+      );
+    const on = ease((tt - it.at) / 0.9);
+    return <path key={i} d={flowerPath(x, y, w * 0.8, it.petals, k, s.seed + 20 + i)} fill="none" stroke={s.fills[2]} strokeWidth={6} strokeDasharray={1400} strokeDashoffset={1400 * (1 - on)} />;
+  });
   return (
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
       <rect width={W} height={H} fill={s.ground} />
       {lines}
+      {items}
       {subject}
     </svg>
   );
@@ -281,6 +288,162 @@ export function MographView({ s, t, w, h }: { s: MographSpec; t: number; w: numb
   );
 }
 
+/* ---------------- geometry (the deconstruct film's moves) ---------------- */
+
+const SANS = '"Geist", "Inter", system-ui, sans-serif';
+/** an odometer digit: rolling through the digits before it lands on its own */
+function roll(target: string, u: number, salt: number) {
+  return [...target].map((ch, i) => {
+    if (!/\d/.test(ch)) return ch;
+    const land = Math.min(1, Math.max(0, u * 1.4 - i * 0.08));
+    if (land >= 1) return ch;
+    return String((Number(ch) + Math.floor((1 - land) * 17) + salt) % 10);
+  }).join("");
+}
+
+export function GeometryView({ s, t }: { s: GeometrySpec; t: number }) {
+  const W = 1920;
+  const H = 1080;
+  const r = rng(s.seed + 3);
+  const parts: ReactNode[] = [];
+  const act = s.acts.find((a) => t >= a.at && t < a.at + a.dur) ?? (t >= s.t0 ? s.acts[s.acts.length - 1] : null);
+  const gid = `geo${s.seed}`;
+  const gap = 2.9;
+  if (act) {
+    const u = Math.max(0, Math.min(1, (t - act.at) / act.dur));
+    if (act.kind === "dots" || act.kind === "bars") {
+      // the dots: a tight cluster spreading into an even row that runs on past the frame; then each stretching
+      // down from a top line into a bar its own height, and the bars drawing back up and away
+      const n = act.n;
+      const R = 30;
+      const spread = act.kind === "dots" ? ease(u / 0.55) : 1;
+      const pitch = R * (0.7 + (gap - 0.7) * spread);
+      const drift = act.kind === "dots" ? -u * 60 : -60 - u * 40;
+      const y0 = H * (act.kind === "dots" ? act.y : 0.5);
+      for (let i = 0; i < n; i++) {
+        const x = W / 2 + (i - (n - 1) / 2) * pitch + drift;
+        const c = i % 2 ? `url(#${gid}w1)` : `url(#${gid}w0)`;
+        if (act.kind === "dots") parts.push(<circle key={i} cx={x} cy={y0} r={R} fill={c} />);
+        else {
+          const hgt = (act as { heights: number[] }).heights[i] * H * 0.62;
+          const grow = ease((u - i * 0.025) / 0.35);
+          const back = ease((u - 0.62 - i * 0.02) / 0.3);
+          const top = y0 - R - (y0 - R) * grow;
+          const bottom = y0 + R + (hgt - R) * grow - (y0 + R + hgt) * back;
+          parts.push(<rect key={i} x={x - R} y={Math.min(top, bottom - 2 * R)} width={R * 2} height={Math.max(2 * R, bottom - top)} rx={R * (1 - grow)} fill={`url(#${gid}bar)`} />);
+        }
+      }
+    } else if (act.kind === "numbers") {
+      // the figures in a column off the right edge, rolling up and settling, a star and the words swapping beside
+      const vals = act.values.length ? act.values : ["-$14.50", "-$23.90", "-$7.97"];
+      const rise = (1 - ease(u / 0.4)) * 260 - u * 120;
+      vals.forEach((v, i) => {
+        const lu = Math.max(0, Math.min(1, (u - i * 0.1) / 0.5));
+        parts.push(
+          <text key={`n${i}`} x={W * 0.6} y={H * 0.36 + i * 190 + rise} fontFamily={SANS} fontSize={190} fontWeight={500} letterSpacing={-6} fill={s.ink} opacity={Math.min(1, lu * 3)}>
+            {roll(v, lu, i)}
+          </text>,
+        );
+      });
+      const w = act.words[Math.min(act.words.length - 1, Math.floor(u * act.words.length))];
+      parts.push(
+        <g key="star" transform={`translate(${W * 0.2} ${H * 0.5}) rotate(${u * 90})`}>
+          <path d="M0,-26 C4,-6 6,-4 26,0 C6,4 4,6 0,26 C-4,6 -6,4 -26,0 C-6,-4 -4,-6 0,-26Z" fill={s.ink} />
+        </g>,
+        <text key="w" x={W * 0.2 + 50} y={H * 0.5 + 12} fontFamily={SANS} fontSize={34} fill={s.ink} opacity={0.8}>
+          {w}
+        </text>,
+      );
+    } else if (act.kind === "dashes") {
+      // rounded dashes streaming left to right, each at its own speed, blurred by it
+      for (let i = 0; i < act.n; i++) {
+        const sp = 700 + r() * 1300;
+        const len = 70 + r() * 150;
+        const y = H * (0.18 + r() * 0.64);
+        const delay = r() * act.dur * 0.5;
+        const x = -len + (t - act.at - delay) * sp;
+        if (x < -len || x > W + len) continue;
+        parts.push(<rect key={i} x={x} y={y} width={len} height={24} rx={12} fill={`url(#${gid}c)`} filter={`url(#${gid}mb${sp > 1400 ? 2 : 1})`} />);
+      }
+    } else if (act.kind === "glyphs") {
+      // glyphs scattered, drifting, then gathering into brackets round the phrase as it's typed
+      const g = ease((u - 0.25) / 0.45);
+      const ph = act.phrase;
+      for (let i = 0; i < act.n; i++) {
+        const sx = W * (0.15 + r() * 0.7);
+        const sy = H * (0.15 + r() * 0.7);
+        const ch = "/</*>/·\\".charAt(Math.floor(r() * 8));
+        const side = i % 2 ? 1 : -1;
+        // (they all head for the phrase's two ends; one each side stays as its bracket, the rest fade as they arrive)
+        const tx = W / 2 + side * (ph.length * 12 + 44);
+        const ty = H / 2;
+        const keep = i < 2;
+        parts.push(
+          <text key={i} x={sx + (tx - sx) * g + Math.sin(t * 0.8 + i) * 10 * (1 - g)} y={sy + (ty - sy) * g} fontFamily={SANS} fontSize={40} fill={keep ? s.ink : i % 4 ? s.cool[0] : s.warm[0]} opacity={keep ? 0.9 : 0.85 * (1 - g)}>
+            {keep && g > 0.6 ? (side < 0 ? "<" : ">") : ch}
+          </text>,
+        );
+      }
+      const shown = Math.floor(ph.length * Math.max(0, Math.min(1, (u - 0.45) / 0.35)));
+      parts.push(
+        <text key="ph" x={W / 2} y={H / 2 + 14} textAnchor="middle" fontFamily={SANS} fontSize={42} fill={s.ink}>
+          {ph.slice(0, shown)}
+        </text>,
+      );
+    } else if (act.kind === "fill") {
+      // the dot between two words: appearing, swelling, pushing them apart, then filling the frame
+      const grow = ease(u / 0.5);
+      const fill = Math.pow(Math.max(0, (u - 0.5) / 0.5), 2.2);
+      const R = 8 + 58 * grow + fill * Math.hypot(W, H);
+      const off = R * 0.92 + 26;
+      const fade = 1 - Math.min(1, fill * 4);
+      parts.push(
+        <text key="l" x={W / 2 - off} y={H / 2 + 22} textAnchor="end" fontFamily={SANS} fontSize={64} fill={s.ink} opacity={fade}>
+          {act.lead}
+        </text>,
+        <text key="r" x={W / 2 + off} y={H / 2 + 22} textAnchor="start" fontFamily={SANS} fontSize={64} fill={s.ink} opacity={fade}>
+          {act.tail}
+        </text>,
+        <circle key="dot" cx={W / 2} cy={H / 2} r={R} fill={`url(#${gid}orb)`} />,
+      );
+    }
+  }
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
+      <defs>
+        <radialGradient id={`${gid}w0`} cx="0.35" cy="0.3" r="0.8">
+          <stop offset="0" stopColor={s.warm[1]} />
+          <stop offset="1" stopColor={s.warm[0]} />
+        </radialGradient>
+        <radialGradient id={`${gid}w1`} cx="0.35" cy="0.3" r="0.8">
+          <stop offset="0" stopColor={s.warm[0]} />
+          <stop offset="1" stopColor={s.warm[1]} />
+        </radialGradient>
+        <linearGradient id={`${gid}bar`} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor={s.warm[0]} />
+          <stop offset="1" stopColor={s.warm[1]} />
+        </linearGradient>
+        <linearGradient id={`${gid}c`} x1="0" x2="1">
+          <stop offset="0" stopColor={s.cool[0]} />
+          <stop offset="1" stopColor={s.cool[1]} />
+        </linearGradient>
+        <radialGradient id={`${gid}orb`} cx="0.38" cy="0.34" r="0.75">
+          <stop offset="0" stopColor={s.cool[1]} />
+          <stop offset="1" stopColor={s.cool[0]} />
+        </radialGradient>
+        <filter id={`${gid}mb1`} x="-20%" y="-50%" width="140%" height="200%">
+          <feGaussianBlur stdDeviation="6 1.5" />
+        </filter>
+        <filter id={`${gid}mb2`} x="-30%" y="-50%" width="160%" height="200%">
+          <feGaussianBlur stdDeviation="12 2" />
+        </filter>
+      </defs>
+      <rect width={W} height={H} fill={s.paper} />
+      {parts}
+    </svg>
+  );
+}
+
 /* ---------------- embeds ---------------- */
 
 const FRAMES: Record<EmbedSpec["style"], (r: number) => CSSProperties> = {
@@ -319,6 +482,8 @@ export function EngineView({ s, t, w, h }: { s: EngineSpec; t: number; w: number
       return <MographView s={s} t={t} w={w} h={h} />;
     case "embed":
       return <EmbedView s={s} t={t} w={w} h={h} />;
+    case "geometry":
+      return <GeometryView s={s} t={t} />;
     default:
       return satin ? <SatinView s={satin} t={t} /> : null;
   }

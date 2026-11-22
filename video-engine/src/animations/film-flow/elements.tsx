@@ -192,7 +192,14 @@ export function ElView({ e, p, t, mb, accent, panel, panelP, zHand }: { e: El; p
       const g = Math.max(0, Math.min(1, p.gl));
       const n = parseInt((/^#([0-9a-f]{6})$/i.exec(p.fill)?.[1] ?? "ffffff"), 16);
       const fill = g > 0 ? `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${1 - g * 0.74})` : p.fill;
-      body = <div style={box({ background: fill, backdropFilter: g > 0.02 ? `blur(${22 * g}px) saturate(${1 + 0.3 * g})` : undefined, border: g > 0.02 ? `1.5px solid rgba(255,255,255,${0.55 * g})` : undefined, boxShadow: shadow(Math.max(p.lift, 0.5 * (1 - g))) })} />;
+      // a cover's edge (the transition engine's): soft (a radial wipe), inky (an ink bleed), or a sphere (a fill)
+      const edge = c.edge as string | undefined;
+      const look: CSSProperties =
+        edge === "soft" ? { filter: `blur(${Math.min(40, p.w * 0.04).toFixed(1)}px)` }
+        : edge === "ink" ? { filter: "url(#flow-ink)" }
+        : edge === "orb" ? { background: `radial-gradient(circle at 38% 34%, ${hexMix(String(c.accent ?? accent), WHITE, 0.45)}, ${p.fill} 70%)` }
+        : {};
+      body = <div style={box({ background: fill, backdropFilter: g > 0.02 ? `blur(${22 * g}px) saturate(${1 + 0.3 * g})` : undefined, border: g > 0.02 ? `1.5px solid rgba(255,255,255,${0.55 * g})` : undefined, boxShadow: edge ? undefined : shadow(Math.max(p.lift, 0.5 * (1 - g))), ...look })} />;
       break;
     }
     case "send":

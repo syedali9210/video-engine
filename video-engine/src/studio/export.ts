@@ -1,4 +1,5 @@
 // Studio — the engine's side of an export: hand the dev server a job, follow it, download what it made.
+import { sceneLine } from "../quips"
 import { useRef, useState } from "react"
 import type { RenderConfig } from "./config"
 import { toScript } from "./script"
@@ -6,11 +7,36 @@ import { toScript } from "./script"
 export type ExportKind = "png" | "video"
 export type ExportState =
   | { phase: "idle" }
-  | { phase: "working"; kind: ExportKind; label: string; done: number; total: number }
+  | { phase: "working"; kind: ExportKind; label: string; done: number; total: number; /** the scene being made, and what the engine says about it */ scene?: number; scenes?: number; line?: string }
   | { phase: "done"; kind: ExportKind; file: string; id?: string; /** the technical gate on the file (server/gates.ts) */ checks?: { pass: boolean; findings: { level: string; text: string }[] } }
   | { phase: "error"; message: string }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** which scene a frame falls in, and what kind of scene it is (a flow film's scene says so in its name or its flow) */
+export function sceneAtFrame(comp: RenderConfig["comp"], frame: number, total: number) {
+  const scenes = (comp as { scenes: { duration: number; name?: string; layers?: { anim?: string; from?: number; values?: Record<string, unknown> }[] }[] }).scenes ?? []
+  const len = scenes.reduce((a, s) => a + s.duration, 0)
+  let t = total > 1 ? (frame / total) * len : 0
+  let i = 0
+  while (i < scenes.length - 1 && t >= scenes[i].duration) (t -= scenes[i].duration), i++
+  const sc = scenes[i]
+  let kind = (sc?.name ?? "").split(":")[0].trim().toLowerCase()
+  let words = (sc?.name ?? "").split(":").slice(1).join(":").trim()
+  const flowL = sc?.layers?.find((l) => l.anim === "film-flow" && l.from !== undefined)
+  if (flowL) {
+    try {
+      const f = JSON.parse(String(flowL.values?.spec ?? "")) as { scenes: { kind: string; engine?: string; text?: string; dur: number }[] }
+      let at = 0
+      const j = f.scenes.findIndex((s) => (Math.abs(at - (flowL.from ?? 0)) < 0.02 ? true : ((at += s.dur), false)))
+      const fs = f.scenes[j]
+      if (fs) (kind = fs.kind === "engine" ? fs.engine ?? "engine" : fs.kind), (words = fs.text ?? words)
+    } catch {
+      /* a scene of another kind: its name will do */
+    }
+  }
+  return { i, n: scenes.length, kind, words }
+}
 
 /** A dropped background lives at a blob: URL only this tab can read; the renderer gets its own copy. */
 const uploads = new Map<string, string>()
@@ -62,7 +88,10 @@ export function useExport() {
           break
         }
         const label = s.state === "queued" ? "Waiting for the renderer…" : s.state === "encoding" ? "Encoding…" : s.total > 1 ? `Rendering frame ${s.frame} of ${s.total}` : "Rendering…"
-        setState({ phase: "working", kind, label, done: s.frame, total: s.total })
+        // the scene being made, and the engine's line about it (a new one every few seconds)
+        const at = s.state === "rendering" && s.total > 1 ? sceneAtFrame(cfg.comp, s.frame, s.total) : null
+        const line = at ? sceneLine(at.kind, at.words, at.i, Math.floor(Date.now() / 3200)) : undefined
+        setState({ phase: "working", kind, label, done: s.frame, total: s.total, ...(at ? { scene: at.i, scenes: at.n, line } : {}) })
       }
       // a transparent video comes back as ProRes 4444 with alpha
       const ext = kind === "png" ? "png" : cfg.transparent ? "mov" : "mp4"

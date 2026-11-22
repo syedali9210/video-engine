@@ -10,6 +10,13 @@
 //             circle), a button pressed, a selection box drawn round one
 //   embed     any of these (and the satin ground) in frames of a style (full, a card, side by side, a grid, a picture
 //             in a picture), arriving one after another
+//   geometry  the reference "deconstruct" film's moves, written from the content: a cluster of dots spreading into a
+//             row; each dot stretching into a hanging bar (its height a number's); the numbers themselves rolling in an
+//             odometer column with words swapping beside a star; dashes streaming past; scattered glyphs gathering
+//             into a bracketed phrase; a dot between two words swelling until it fills the frame (the next scene's
+//             ground). Which acts and how long each is come from what the scene has to say
+// Nothing is placed by hand: layouts, scatters and sequences are worked out from the counts, the frame and a seed
+// (`rng` below), so every scene is drawn fresh, and regenerating one gives another of its kind.
 // The colours come from the brand: dither and mograph in its own family; a cartoon's flat triad turns round the wheel
 // from it (the way a cartoon's flat palette does). Pure: no DOM.
 import { hex, lch } from "../theme.ts"
@@ -17,13 +24,35 @@ import { hex, lch } from "../theme.ts"
 export type DitherSubject = "butterfly" | "flower" | "orb" | "ripple"
 export type CartoonSubject = "flower" | "blob" | "doodles"
 export type Shape = "flower" | "moons" | "question" | "circle" | "none"
-export type DitherSpec = { engine: "dither"; subject: DitherSubject; ink: string; paper: string; cell: number; t0: number; dur: number; seed: number }
-export type CartoonSpec = { engine: "cartoon"; subject: CartoonSubject; ground: string; lines: string; pattern: "rings" | "stripes"; ink: string; fills: string[]; t0: number; dur: number; seed: number }
+/** `petals`, `layers`, `wing` (how full the wings are), `spin`: the subject's own shape, drawn from the seed */
+export type DitherSpec = { engine: "dither"; subject: DitherSubject; ink: string; paper: string; cell: number; t0: number; dur: number; seed: number; petals: number; layers: number; wing: number; spin: number }
+/** a cartoon's pieces, placed by the generator (fractions of the frame): cards, flowers drawn in outline, blobs */
+export type CartoonItem = { kind: "card" | "flower" | "blob"; x: number; y: number; w: number; h: number; fill: number; petals: number; at: number; turn: number }
+export type CartoonSpec = { engine: "cartoon"; subject: CartoonSubject; ground: string; lines: string; pattern: "rings" | "stripes"; ink: string; fills: string[]; t0: number; dur: number; seed: number; items: CartoonItem[]; ring: [number, number]; slope: number; petals: number; wobble: number }
 export type MographPanel = { fill: string; to?: string; src?: string; shape: Shape; label?: string }
 export type MographSpec = { engine: "mograph"; beats: { at: number; widths: number[]; panels: MographPanel[]; press?: number; select?: number }[]; shapeInk: string; t0: number; dur: number; seed: number }
 export type SatinSpec = { engine: "satin"; accent: string; dark?: boolean }
-export type EngineSpec = DitherSpec | CartoonSpec | MographSpec | SatinSpec | EmbedSpec
+/** a geometry act: what, when, for how long, and what it carries */
+export type GeoAct =
+  | { kind: "dots"; at: number; dur: number; n: number; y: number }
+  | { kind: "bars"; at: number; dur: number; n: number; heights: number[] }
+  | { kind: "numbers"; at: number; dur: number; values: string[]; words: string[] }
+  | { kind: "dashes"; at: number; dur: number; n: number }
+  | { kind: "glyphs"; at: number; dur: number; phrase: string; n: number }
+  | { kind: "fill"; at: number; dur: number; lead: string; tail: string }
+export type GeometrySpec = { engine: "geometry"; acts: GeoAct[]; warm: [string, string]; cool: [string, string]; ink: string; paper: string; t0: number; dur: number; seed: number }
+export type EngineSpec = DitherSpec | CartoonSpec | MographSpec | SatinSpec | EmbedSpec | GeometrySpec
 export type Slot = { spec: Exclude<EngineSpec, EmbedSpec>; x: number; y: number; w: number; h: number; at: number }
+/** a seeded random sequence (mulberry32): the same seed, the same draw */
+export function rng(seed: number) {
+  let a = (Math.abs(Math.floor(seed)) * 2654435761 + 1) | 0
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
 export type EmbedSpec = { engine: "embed"; layout: "full" | "card" | "split" | "grid" | "pip"; style: "glass" | "flat" | "device" | "polaroid"; slots: Slot[]; t0: number; dur: number }
 
 const hueOf = (accent: string) => {
@@ -45,50 +74,113 @@ export function ditherFor(o: { accent: string; subject?: DitherSubject; dark?: b
     t0: o.t0,
     dur: o.dur,
     seed: o.seed,
+    ...(() => {
+      const r = rng(o.seed + 5)
+      return { petals: 5 + Math.floor(r() * 5), layers: 1 + Math.floor(r() * 2), wing: 0.85 + r() * 0.35, spin: (r() - 0.5) * 0.4 }
+    })(),
   }
 }
 
 /** a cartoon: a flat ground of a colour turned round from the brand's, tone-on-tone lines on it, the subject in
-    white line, flat fills from the triad */
+    white line, flat fills from the triad; its pieces scattered by the seed round a clear middle (where the subject
+    is), none on another */
 export function cartoonFor(o: { accent: string; subject?: CartoonSubject; seed: number; t0: number; dur: number }): CartoonSpec {
   const h = hueOf(o.accent)
+  const r = rng(o.seed)
   const turn = pickOf([0, 120, 240] as const, o.seed)
   const gh = h + turn
+  const subject = o.subject ?? pickOf(["flower", "blob", "doodles"] as const, o.seed)
+  // the pieces: dart-thrown, kept clear of the middle and of each other (a few tries each)
+  const items: CartoonItem[] = []
+  const want = subject === "doodles" ? 7 + Math.floor(r() * 4) : 2 + Math.floor(r() * 3)
+  for (let k = 0, tries = 0; items.length < want && tries < 400; tries++) {
+    const kind: CartoonItem["kind"] = items.length % 3 === 1 ? "card" : r() < 0.25 ? "blob" : "flower"
+    const w = kind === "card" ? 0.1 + r() * 0.08 : 0.04 + r() * 0.04
+    const hh = kind === "card" ? w * (0.9 + r() * 0.8) * 1.6 : w * 1.78
+    const x = 0.06 + r() * 0.88
+    const y = 0.08 + r() * 0.84
+    const clear = ((x - 0.5) / 0.26) ** 2 + ((y - 0.5) / 0.24) ** 2 > 1
+    const apart = items.every((it) => Math.abs(it.x - x) > (it.w + w) * 0.62 || Math.abs(it.y - y) > (it.h + hh) * 0.62)
+    if (!clear || !apart) continue
+    items.push({ kind, x, y, w, h: hh, fill: Math.floor(r() * 3), petals: 4 + Math.floor(r() * 4), at: 0.1 + k * (0.12 + r() * 0.08), turn: (r() - 0.5) * 14 })
+    k++
+  }
   return {
     engine: "cartoon",
-    subject: o.subject ?? pickOf(["flower", "blob", "doodles"] as const, o.seed),
+    subject,
     ground: hex({ l: 0.6, c: 0.16, h: gh }),
     lines: hex({ l: 0.68, c: 0.15, h: gh + 4 }),
-    pattern: o.seed % 2 ? "stripes" : "rings",
+    pattern: r() < 0.5 ? "stripes" : "rings",
     ink: "#ffffff",
     fills: [hex({ l: 0.62, c: 0.1, h: h + 160 }), hex({ l: 0.56, c: 0.19, h: h + 230 }), hex({ l: 0.85, c: 0.15, h: h + 210 }), hex({ l: 0.3, c: 0.08, h: h + 150 }), hex({ l: 0.88, c: 0.07, h: h + 140 })],
     t0: o.t0,
     dur: o.dur,
     seed: o.seed,
+    items,
+    ring: [0.42 + r() * 0.16, 0.44 + r() * 0.12],
+    slope: 0.35 + r() * 0.4,
+    petals: 4 + Math.floor(r() * 4),
+    wobble: 4 + r() * 6,
   }
 }
 
 /** motion graphics in panels: beats of upright panels in the brand's family (its deep, a soft gradient, its palest,
-    the product's pictures), each beat changing how they split, what's in them, what's pressed or selected */
+    the product's pictures). The first beat splits the frame by how much there is to show; each next beat applies an
+    operation from a small grammar (split a panel, merge two, give one the focus, even them out, slide them along),
+    and what's in each panel is filled from the content (words on buttons, pictures) and a shape pool, never the same
+    shape side by side. The focused panel is where the press or the selection happens. */
 export function mographFor(o: { accent: string; seed: number; t0: number; dur: number; words?: string[]; images?: string[] }): MographSpec {
   const h = hueOf(o.accent)
-  const deep = hex({ l: 0.3, c: 0.04, h: h + 10 })
-  const soft = hex({ l: 0.78, c: 0.1, h })
-  const softer = hex({ l: 0.9, c: 0.05, h: h + 8 })
-  const pale = hex({ l: 0.84, c: 0.04, h: h - 12 })
-  const mid = hex({ l: 0.58, c: 0.17, h })
-  const img = o.images ?? []
-  const word = o.words?.[0] ?? "Make it"
-  const n = Math.max(3, Math.min(5, Math.round(o.dur / 1.25)))
-  const step = o.dur / n
-  const B = (i: number) => o.t0 + i * step
-  const beats: MographSpec["beats"] = [
-    { at: B(0), widths: [0.12, 0.62, 0.26], panels: [{ fill: deep, shape: "flower" }, { fill: soft, to: softer, shape: "none", label: word }, { fill: pale, shape: "moons" }], press: 1 },
-    { at: B(1), widths: [0.34, 0.33, 0.33], panels: [{ fill: img[0] ? deep : mid, src: img[0], shape: img[0] ? "none" : "circle" }, { fill: mid, to: soft, shape: "question" }, { fill: pale, shape: "question" }] },
-    { at: B(2), widths: [0.22, 0.56, 0.22], panels: [{ fill: deep, shape: "flower" }, { fill: soft, to: softer, src: img[1], shape: img[1] ? "none" : "circle", label: o.words?.[1] }, { fill: pale, shape: "moons" }], select: 1 },
-  ]
-  if (n > 3) beats.push({ at: B(3), widths: [0.5, 0.5], panels: [{ fill: mid, to: soft, shape: "circle" }, { fill: deep, shape: "flower" }] })
-  if (n > 4) beats.push({ at: B(4), widths: [1], panels: [{ fill: soft, to: softer, shape: "none", label: o.words?.[2] ?? word }] })
+  const r = rng(o.seed)
+  const fills = [hex({ l: 0.3, c: 0.04, h: h + 10 }), hex({ l: 0.58, c: 0.17, h }), hex({ l: 0.84, c: 0.04, h: h - 12 })]
+  const grads: [string, string][] = [[hex({ l: 0.78, c: 0.1, h }), hex({ l: 0.9, c: 0.05, h: h + 8 })], [hex({ l: 0.58, c: 0.17, h }), hex({ l: 0.78, c: 0.1, h })]]
+  const words = [...(o.words ?? [])]
+  const imgs = [...(o.images ?? [])]
+  const shapes: Shape[] = ["flower", "moons", "question", "circle"]
+  // as many beats as there's content for (a beat a word or picture, and a couple more for the shapes), each 1.15 s
+  const n = Math.max(3, Math.min(6, (o.words?.length ?? 0) + (o.images?.length ?? 0) + 2))
+  const step = 1.15
+  const panel = (prev?: Shape): MographPanel => {
+    if (imgs.length && r() < 0.45) return { fill: fills[0], src: imgs.shift(), shape: "none" }
+    const g = r() < 0.4 ? grads[Math.floor(r() * grads.length)] : null
+    const pool = shapes.filter((x) => x !== prev)
+    return { fill: g ? g[0] : fills[Math.floor(r() * fills.length)], ...(g ? { to: g[1] } : {}), shape: pool[Math.floor(r() * pool.length)] }
+  }
+  const norm = (w: number[]) => {
+    const t = w.reduce((a, b) => a + b, 0)
+    return w.map((x) => x / t)
+  }
+  let widths = norm(Array.from({ length: 2 + Math.floor(r() * 2) }, () => 0.6 + r()))
+  let panels: MographPanel[] = []
+  for (let i = 0; i < widths.length; i++) panels.push(panel(panels[i - 1]?.shape))
+  const beats: MographSpec["beats"] = []
+  for (let b = 0; b < n; b++) {
+    if (b) {
+      const op = r()
+      const i = Math.floor(r() * widths.length)
+      if (op < 0.25 && widths.length < 4) {
+        widths = norm([...widths.slice(0, i), widths[i] / 2, widths[i] / 2, ...widths.slice(i + 1)])
+        panels = [...panels.slice(0, i + 1), panel(panels[i].shape), ...panels.slice(i + 1)]
+      } else if (op < 0.45 && widths.length > 2) {
+        const j = Math.min(i, widths.length - 2)
+        widths = norm([...widths.slice(0, j), widths[j] + widths[j + 1], ...widths.slice(j + 2)])
+        panels = [...panels.slice(0, j), panel(), ...panels.slice(j + 2)]
+      } else if (op < 0.7) widths = norm(widths.map((w, k) => (k === i ? 1.6 : 0.5)))
+      else if (op < 0.85) widths = norm(widths.map(() => 1))
+      else {
+        widths = [...widths.slice(1), widths[0]]
+        panels = [...panels.slice(1), panels[0]]
+      }
+      // a fresh look in one panel each beat
+      const k = Math.floor(r() * panels.length)
+      panels = panels.map((p, x) => (x === k ? panel(panels[x - 1]?.shape) : p))
+    }
+    const focus = widths.indexOf(Math.max(...widths))
+    // words go on the focused panel's button, in turn
+    const label = words.length && (b === 0 || r() < 0.5) ? words.shift() : undefined
+    const ps = panels.map((p, x) => ({ ...p, ...(x === focus && label ? { label, shape: "none" as Shape } : {}) }))
+    beats.push({ at: o.t0 + b * step, widths, panels: ps, ...(label ? { press: focus } : b % 2 ? { select: focus } : {}) })
+  }
   return { engine: "mograph", beats, shapeInk: hex({ l: 0.95, c: 0.03, h: h + 30 }), t0: o.t0, dur: o.dur, seed: o.seed }
 }
 
@@ -114,4 +206,60 @@ export function embedFor(o: { slots: Exclude<EngineSpec, EmbedSpec>[]; layout?: 
 }
 
 /** how long an engine takes to play its own animation (s) */
-export const lengthOf = (s: EngineSpec): number => (s.engine === "satin" ? 0 : s.engine === "mograph" ? s.beats.length * 1.1 + 0.6 : s.engine === "embed" ? 0.22 * s.slots.length + Math.max(0, ...s.slots.map((x) => lengthOf(x.spec))) : s.engine === "dither" ? 2.6 : 2.8)
+export const lengthOf = (s: EngineSpec): number => (s.engine === "satin" ? 0 : s.engine === "geometry" ? Math.max(...s.acts.map((a) => a.at + a.dur)) - s.t0 : s.engine === "mograph" ? s.beats.length * 1.1 + 0.6 : s.engine === "embed" ? 0.22 * s.slots.length + Math.max(0, ...s.slots.map((x) => lengthOf(x.spec))) : s.engine === "dither" ? 2.6 : 2.8)
+
+/** The geometry acts a scene's content calls for, in the order the reference tells it: glyphs gathering round what it
+    says first; numbers (costs, counts) as dots that spread, stretch into bars their size and roll as figures; dashes
+    streaming as a beat between; the reveal, a dot between two words swelling to fill the frame. Each act takes its own
+    time (the reference's), longer for more to say: the scene is fitted round them, never they round the scene. */
+export function geometryFor(o: { accent: string; seed: number; t0: number; dur: number; words?: string[]; numbers?: string[]; reveal?: [string, string] }): GeometrySpec {
+  const h = hueOf(o.accent)
+  const r = rng(o.seed)
+  const words = o.words?.filter(Boolean) ?? []
+  const nums = o.numbers?.filter(Boolean) ?? []
+  // (seconds each act takes in the reference)
+  type Want = { kind: GeoAct["kind"]; weight: number }
+  const want: Want[] = []
+  if (words[0] && !nums.length && !o.reveal) want.push({ kind: "glyphs", weight: 1.6 + Math.min(1, (words[0].length ?? 0) / 30) })
+  if (nums.length) want.push({ kind: "dots", weight: 1.3 }, { kind: "bars", weight: 1.7 }, { kind: "numbers", weight: 2 + nums.length * 0.25 })
+  if (!o.reveal && (!nums.length || r() < 0.5)) want.push({ kind: "dashes", weight: 1.2 })
+  if (o.reveal) want.push({ kind: "fill", weight: 2 })
+  if (!want.length) want.push({ kind: "dashes", weight: 1.2 }, { kind: "glyphs", weight: 1.8 })
+  let at = o.t0
+  const n = Math.max(6, Math.min(14, nums.length ? nums.length * 3 + 3 : 9 + Math.floor(r() * 4)))
+  // bar heights from the numbers (their size, scaled), else a profile that falls away
+  const vals = nums.map((v) => Math.abs(parseFloat(v.replace(/[^\d.]/g, "")) || 0))
+  const max = Math.max(1, ...vals)
+  const heights = Array.from({ length: n }, (_, i) => (vals.length ? 0.25 + 0.65 * (vals[i % vals.length] / max) : 0.85 - 0.6 * (i / n)) * (0.9 + 0.2 * r()))
+  const acts: GeoAct[] = want.map((w) => {
+    const dur = w.weight
+    const a = at
+    at += dur
+    switch (w.kind) {
+      case "dots":
+        return { kind: "dots", at: a, dur, n, y: 0.5 }
+      case "bars":
+        return { kind: "bars", at: a, dur, n, heights }
+      case "numbers":
+        return { kind: "numbers", at: a, dur, values: nums.slice(0, 4), words: words.length ? words : ["Huge bills", "Just manage", "your team"] }
+      case "glyphs":
+        return { kind: "glyphs", at: a, dur, phrase: words[0] ?? "You started", n: 12 + Math.floor(r() * 8) }
+      case "fill":
+        return { kind: "fill", at: a, dur, lead: o.reveal![0], tail: o.reveal![1] }
+      default:
+        return { kind: "dashes", at: a, dur, n: 14 + Math.floor(r() * 8) }
+    }
+  })
+  return {
+    engine: "geometry",
+    acts,
+    // (rich two-tone gradients, the reference's: deep and saturated into light, turning a little round the wheel)
+    warm: [hex({ l: 0.6, c: 0.22, h: h + 6 }), hex({ l: 0.8, c: 0.17, h: h + 38 })],
+    cool: [hex({ l: 0.55, c: 0.22, h }), hex({ l: 0.8, c: 0.13, h: h - 16 })],
+    ink: hex({ l: 0.2, c: 0.02, h }),
+    paper: hex({ l: 0.975, c: 0.004, h }),
+    t0: o.t0,
+    dur: o.dur,
+    seed: o.seed,
+  }
+}

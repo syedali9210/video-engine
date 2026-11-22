@@ -979,4 +979,43 @@ function Nav() { return <nav><a href="/">Home</a><a href="/t">Traces</a></nav> }
   assert.ok(comp.c.a.end <= S2 + f.scenes[2].dur, `${comp.c.a.end} > ${S2 + f.scenes[2].dur}`);
 }
 
+// the transition engine, regeneration, and the engines' own lengths
+{
+  const { pickCut, scores, CATALOGUE } = await import("../src/studio/transitions.ts");
+  const { regenerate, review } = await import("../src/studio/compose.ts");
+  const { fitted, SOFT_MORPH } = await import("../src/studio/flow.ts");
+  const { geometryFor, mographFor, lengthOf } = await import("../src/studio/engines.ts");
+  const ctx = (tone, cuts, before = []) => ({ tone, cuts, warm: false, before, seed: 1 });
+  const pair = (from, to, differ = false, x = {}) => ({ from: { kind: from, endsOnWords: from === "words", ...x }, to: { kind: to, ...(x.to ?? {}) }, differ, handsOn: false });
+  // words into words on one ground, calmly: a blur or a dissolve
+  assert.ok(["blur", "dissolve"].includes(pickCut(pair("words", "words"), ctx("calm", ["morph", "blur"]))));
+  // a soft film never cuts hard, whatever else wants it
+  for (const [p, c] of [[pair("words", "brand", true), ctx("bold", ["morph", "blur"])], [pair("engine", "words", false, { engine: "dither" }), ctx("bold", ["morph"])]]) assert.ok(!["snap", "dot", "wipe", "glitch", "chroma", "bars", "flash"].includes(pickCut(p, c)));
+  // out of dithered pixels in a bold film: a glitch or a chromatic split
+  assert.ok(["glitch", "chroma"].includes(pickCut(pair("engine", "words", false, { engine: "dither" }), ctx("bold", ["snap", "push"]))));
+  // after a scene that filled the frame itself, a plain cut
+  assert.equal(pickCut(pair("engine", "brand", true, { engine: "geometry", fills: true }), ctx("bright", ["dot", "wipe"])), "snap");
+  // never the same cut three times running (a shape handed on excepted)
+  assert.equal(scores(pair("words", "words"), ctx("calm", ["blur"], ["blur", "blur"])).blur, -Infinity);
+  assert.ok(Object.values(CATALOGUE).every((e) => e.name && e.blurb && e.colors.length === 2));
+  // regenerating a scene draws only that one again
+  const f = fitted({ name: "Probe", accent: "#3d5afe", pace: SOFT_MORPH, motion: "cta", scenes: [
+    { kind: "words", text: "Every launch deserves a film.", dur: 1, ground: { tone: "dark" } },
+    { kind: "engine", engine: "geometry", numbers: ["-$14.50", "-$23.90"], words: ["Huge bills"], dur: 1, ground: { tone: "light" } },
+    { kind: "engine", engine: "geometry", reveal: ["that's", "why"], dur: 1, ground: { tone: "light" } },
+    { kind: "brand", name: "Probe", dur: 1, ground: { tone: "white" } },
+  ] });
+  const r1 = regenerate(f, 1);
+  assert.ok(r1.scenes[1].seed !== undefined && r1.scenes[1].seed !== f.scenes[1].seed);
+  assert.ok([0, 2, 3].every((k) => r1.scenes[k].seed === f.scenes[k].seed));
+  assert.ok(review(r1).verdict.pass && review(f).verdict.pass, review(f).verdict.findings.map((x) => x.text).join("; "));
+  // an engine takes its own time, from its content, not the time it's given (so fitting settles)
+  const a = geometryFor({ accent: "#3d5afe", seed: 3, t0: 0, dur: 4, numbers: ["1", "2", "3"] });
+  const b = geometryFor({ accent: "#3d5afe", seed: 3, t0: 0, dur: 40, numbers: ["1", "2", "3"] });
+  assert.equal(lengthOf(a), lengthOf(b));
+  assert.deepEqual(a.acts.map((x) => x.kind), ["dots", "bars", "numbers", ...(a.acts.length > 3 ? ["dashes"] : [])]);
+  assert.equal(geometryFor({ accent: "#3d5afe", seed: 3, t0: 0, dur: 4, reveal: ["that's", "why"] }).acts.at(-1).kind, "fill");
+  assert.equal(lengthOf(mographFor({ accent: "#3d5afe", seed: 2, t0: 0, dur: 3, words: ["a"] })), lengthOf(mographFor({ accent: "#3d5afe", seed: 2, t0: 0, dur: 30, words: ["a"] })));
+}
+
 console.log("check: ok");

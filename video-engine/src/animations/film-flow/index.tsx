@@ -61,6 +61,10 @@ export default function FlowFilm({ p = defaults }: { p?: Params }) {
   const world = `translate(${W0 / 2}px, ${H0 / 2}px) rotateZ(${v.rz}deg) rotateX(${v.rx}deg) rotateY(${v.ry}deg) scale(${v.z}) translate(${-v.x}px, ${-v.y}px)`;
   const shift = { x: -(v.x - W0 / 2) * 0.06 * v.z, y: -(v.y - H0 / 2) * 0.06 * v.z };
   const live = alive(g, t);
+  // the effects alive now and how strong (their element's opacity: 0 → 1 at the cut → 0)
+  const fx = { burn: 0, glitch: 0, chroma: 0, flash: 0 } as Record<string, number>;
+  for (const e of live) if (e.kind === "fx") fx[String(e.c?.fx)] = sample(tr.get(e.id)!, t).o;
+  const fxSeed = Math.floor(t * 24);
   // motion blur: how far an element moved on screen since the frame before (a little, only when it's fast). What the
   // camera follows is what the eye tracks: only its own moves blur it, never the camera's (a pan keeps its subject sharp)
   const tracked = followed(g.cam, t);
@@ -81,6 +85,34 @@ export default function FlowFilm({ p = defaults }: { p?: Params }) {
   };
   return (
     <Stage background="#000">
+      <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden>
+        <defs>
+          {/* an ink bleed's edge: the disc's rim pushed about by turbulence */}
+          <filter id="flow-ink" x="-20%" y="-20%" width="140%" height="140%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="3" seed="4" result="n" />
+            <feDisplacementMap in="SourceGraphic" in2="n" scale="140" xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+          {/* a glitch: bands torn sideways (a new tear every frame on the 24s), the channels pulled apart */}
+          <filter id="flow-glitch" x="-5%" y="-5%" width="110%" height="110%">
+            <feTurbulence type="fractalNoise" baseFrequency="0 0.045" numOctaves="1" seed={fxSeed} result="bands" />
+            <feDisplacementMap in="SourceGraphic" in2="bands" scale={(140 * fx.glitch).toFixed(1)} xChannelSelector="R" yChannelSelector="B" result="torn" />
+            <feColorMatrix in="torn" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r" />
+            <feOffset in="r" dx={(18 * fx.glitch).toFixed(1)} result="r2" />
+            <feColorMatrix in="torn" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1 0" result="gb" />
+            <feBlend in="r2" in2="gb" mode="screen" />
+          </filter>
+          {/* chromatic aberration: red and blue pulled apart round the cut */}
+          <filter id="flow-chroma" x="-5%" y="-5%" width="110%" height="110%">
+            <feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r" />
+            <feOffset in="r" dx={(-26 * fx.chroma).toFixed(1)} result="r2" />
+            <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g" />
+            <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b" />
+            <feOffset in="b" dx={(26 * fx.chroma).toFixed(1)} result="b2" />
+            <feBlend in="r2" in2="g" mode="screen" result="rg" />
+            <feBlend in="rg" in2="b2" mode="screen" />
+          </filter>
+        </defs>
+      </svg>
       {groundsAt(g.grounds, t).map(({ g: gr, k }, i) => (
         <div key={`g${i}-${JSON.stringify(gr)}`} style={{ position: "absolute", inset: 0, opacity: k }}>
           <GroundView g={gr} t={t} accent={g.accent} shift={shift} cam={v} />
@@ -90,7 +122,7 @@ export default function FlowFilm({ p = defaults }: { p?: Params }) {
         <PanelProbe key={e.id} e={e} accent={g.accent} onState={onState} />
       ))}
       <div style={{ position: "absolute", inset: 0, perspective: 2200, perspectiveOrigin: "50% 50%" }}>
-        <div style={{ position: "absolute", left: 0, top: 0, transformOrigin: "0 0", transform: world }}>
+        <div style={{ position: "absolute", left: 0, top: 0, transformOrigin: "0 0", transform: world, filter: fx.glitch > 0.01 ? "url(#flow-glitch)" : fx.chroma > 0.01 ? "url(#flow-chroma)" : undefined }}>
           {live
             .filter((e) => !e.screen)
             .map((e) => (
@@ -99,6 +131,9 @@ export default function FlowFilm({ p = defaults }: { p?: Params }) {
         </div>
       </div>
       <Bands k={dofAt(g.dof, t)} />
+      {/* the transition engine's effects over the frame, peaking at their cut */}
+      {fx.burn > 0.01 && <div style={{ position: "absolute", inset: 0, pointerEvents: "none", mixBlendMode: "screen", opacity: fx.burn, background: `radial-gradient(60% 80% at ${30 + 40 * fx.burn}% 60%, rgba(255,214,140,1), rgba(255,120,40,0.75) 35%, rgba(170,40,10,0.35) 60%, transparent 80%), radial-gradient(40% 50% at 80% 20%, rgba(255,240,200,0.9), transparent 70%)` }} />}
+      {fx.flash > 0.01 && <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "#fff", opacity: Math.min(1, fx.flash * 1.15) }} />}
     </Stage>
   );
 }

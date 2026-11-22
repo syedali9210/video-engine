@@ -41,7 +41,8 @@ export function RenderCard({ state, onRetry, onClose, onOptions }: { state: Expo
       const per = (performance.now() - s.at) / 1000 / (state.done - s.done)
       eta = `about ${secs(per * (state.total - state.done))} left`
     }
-    const detail = state.total > 1 ? `Frame ${state.done} of ${state.total}${eta ? ` · ${eta}` : ""}` : state.label
+    // the scene being made, in the engine's words, then where the frames are
+    const detail = state.line && state.scene !== undefined ? `Scene ${state.scene + 1} of ${state.scenes}: ${state.line}${eta ? ` · ${eta}` : ""}` : state.total > 1 ? `Frame ${state.done} of ${state.total}${eta ? ` · ${eta}` : ""}` : state.label
     if (small)
       return (
         <button type="button" onClick={() => setSmall(false)} aria-label="Show the export's progress" className="render-card small press flex items-center gap-2.5 text-body font-medium">

@@ -23,9 +23,10 @@ import type { CamKey, Cut, DofKey, Ease, El, Graph, GroundKey, Key } from "./gra
 import { STYLES, styleFor, type Cut as CutKind, type MotionStyle } from "./styles.ts"
 import { ANGLES, angleFor, atCut, inScene, layer, onFocus, shotEnd, shotFor, shotKeys, shotStart, type Angle, type Focus, type Framing, type Shot } from "./camera.ts"
 import { assemble } from "./assemble.ts"
-import { cartoonFor, ditherFor, embedFor, lengthOf as engineLength, mographFor, type EngineSpec } from "./engines.ts"
+import { cartoonFor, ditherFor, embedFor, geometryFor, lengthOf as engineLength, mographFor, type EngineSpec } from "./engines.ts"
 import { backdropFor, type BackdropKind } from "./backdrop.ts"
 import { TASTE, judge, type Verdict } from "./guardrails.ts"
+import { pickCut as engineCut, scores } from "./transitions.ts"
 
 export type Transition = CutKind
 export const TRANSITIONS: Transition[] = ["morph", "iris", "push", "blur", "slide", "snap", "dot", "wipe", "sweep"]
@@ -66,6 +67,14 @@ export function textW(s: string, size: number, weight = 500) {
   return u * size * (weight >= 600 ? 1.04 : 1) * 0.97
 }
 const hash = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7)
+/** a warm brand (reds, oranges, ambers): its reveals can burn */
+const warmOf = (accent: string) => {
+  const m = /^#([0-9a-f]{6})$/i.exec(accent)
+  if (!m) return false
+  const n = parseInt(m[1], 16)
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+  return r > b + 40 && r >= g
+}
 
 /** the film's motion style: asked for (style.motion, flow.motion), or the one its tone and what it has call for */
 export function styleOf(f: Flow): MotionStyle {
@@ -108,6 +117,8 @@ export function choose(f: Flow, st: Style = f.style ?? {}) {
   const variants = f.scenes.map((s, i) => {
     const want = st.variants?.[i]
     if (want && VARIANTS[s.kind].includes(want)) return want
+    // a scene with a seed of its own (regenerated) draws its variant from it
+    if (s.seed !== undefined && VARIANTS[s.kind].length > 1) return VARIANTS[s.kind][Math.abs(s.seed) % VARIANTS[s.kind].length]
     if (s.kind === "words") {
       if ((s.big || i === 0) && ms.id !== "cta" && tone !== "calm") return "pullback"
       if (ms.words === "word") return "word"
@@ -130,19 +141,21 @@ export function choose(f: Flow, st: Style = f.style ?? {}) {
     if (i === 0) return null
     const a = f.scenes[i - 1]
     const differ = !sameGround(a.ground as Ground, s.ground as Ground)
-    const can: Record<Transition, boolean> = { morph: handsOn(a, variants[i - 1]) && !!entryOf(s, variants[i]), dot: endsOnWords(a) && differ, iris: differ, wipe: differ, snap: true, push: true, blur: true, slide: true, sweep: true }
+    // the transition engine (transitions.ts): every cut scored on what the two scenes are and hand each other, the
+    // tone, the style's signature, what came before; the best taken (a hand-made choice kept when it can carry it)
+    const pair = {
+      from: { kind: a.kind, engine: a.kind === "engine" ? a.engine : undefined, endsOnWords: endsOnWords(a), fills: a.kind === "engine" && a.engine === "geometry" && !!a.reveal },
+      to: { kind: s.kind, engine: s.kind === "engine" ? s.engine : undefined },
+      differ,
+      handsOn: handsOn(a, variants[i - 1]) && !!entryOf(s, variants[i]),
+      // (into the mark's own white the brand opens its iris itself: arrive at it plainly)
+      opens: s.kind === "brand" && variants[i] === "dot",
+    }
+    const ctx = { tone, cuts: ms.cuts, warm: warmOf(f.accent), before: used.slice(0, i), seed: (s.seed ?? seed) + i }
     const want = st.transitions?.[i]
-    if (want && can[want]) return want
-    // a shape handed on is taken (most of the time in a style of cuts); a word swapped in place stays a blur
-    if (can.morph && ms.cuts.includes("morph") && (ms.cuts.indexOf("morph") < 3 || rnd() < 0.5)) return "morph"
-    if (a.kind === "words" && s.kind === "words" && ms.words === "swap") return "blur"
-    // (into the mark's own white the brand opens its iris itself: arrive at it plainly)
-    const order = ms.cuts.filter((c) => can[c] && c !== "morph" && !(s.kind === "brand" && (c === "dot" || c === "iris" || c === "wipe")))
-    if (!order.length) return tone === "calm" ? "blur" : "push"
-    // the first the style reaches for; its second only after the first was just used, and then by the seed (a film
-    // keeps its signature cut, products don't all cut alike, and the same cut doesn't come three times running)
-    const last = used[i - 1]
-    return order.length > 1 && last === order[0] && (used[i - 2] === order[0] || rnd() < 0.5) ? order[1] : order[0]
+    if (want && scores(pair, ctx)[want] > -Infinity) return want
+    if (a.kind === "words" && s.kind === "words" && ms.words === "swap" && !differ) return "blur"
+    return engineCut(pair, ctx)
   }
   return { tone, motion: ms.id, variants, transitions }
 }
@@ -386,10 +399,11 @@ function component(s: Extract<FlowScene, { kind: "component" }>, x: Ctx): Out {
 function engineScene(s: Extract<FlowScene, { kind: "engine" }>, x: Ctx): Out {
   const { S, E, T } = x
   const o = S + T / 2
-  const seed = hash(x.f.name) + x.i * 17
+  const seed = (s.seed ?? hash(x.f.name)) + x.i * 17
   const dur = Math.max(1, E - o)
   const one = (engine: string, subject?: string, t0 = o): Exclude<EngineSpec, { engine: "embed" }> =>
-    engine === "dither" ? ditherFor({ accent: x.f.accent, subject: subject as never, seed, t0, dur })
+    engine === "geometry" ? geometryFor({ accent: x.f.accent, seed, t0, dur, words: s.words, numbers: s.numbers, reveal: s.reveal })
+    : engine === "dither" ? ditherFor({ accent: x.f.accent, subject: subject as never, seed, t0, dur })
     : engine === "cartoon" ? cartoonFor({ accent: x.f.accent, subject: subject as never, seed, t0, dur })
     : engine === "mograph" ? mographFor({ accent: x.f.accent, seed, t0, dur, words: s.words, images: s.images })
     : { engine: "satin", accent: x.f.accent, dark: true }
@@ -627,7 +641,8 @@ function arrive(els: El[], ids: string[], a: number, b: number, how: Transition,
     const rise = how === "blur" && x.kind === "text" && y0 !== undefined
     const scale = how === "push" || how === "snap"
     const take: (keyof Key)[] = ["o", "blur", ...(scale ? (["s"] as const) : []), ...(how === "slide" ? (["x"] as const) : []), ...(rise ? (["y"] as const) : [])]
-    const ks: Key[] = how === "snap" ? [{ t: a, o: 0, blur: 5, s: base * 1.05 }, { t: a + 0.05, o: 1, e: "linear" }, { t: b, blur: 0, s: base, e }] : [{ t: a, o: 0, blur: 10 }, { t: b, o: 1, blur: 0, e }]
+    const soft = how === "dissolve" ? 0 : 10
+    const ks: Key[] = how === "snap" ? [{ t: a, o: 0, blur: 5, s: base * 1.05 }, { t: a + 0.05, o: 1, e: "linear" }, { t: b, blur: 0, s: base, e }] : [{ t: a, o: 0, blur: soft }, { t: b, o: 1, blur: 0, e }]
     if (how === "push") ks.push({ t: a, s: base * 0.9 }, { t: b, s: base, e })
     if (how === "slide" && x0 !== undefined) ks.push({ t: a, x: x0 + 240 }, { t: b, x: x0, e })
     if (rise) ks.push({ t: a, y: y0! + 26 }, { t: b, y: y0!, e })
@@ -644,7 +659,7 @@ function depart(els: El[], ids: string[], a: number, b: number, how: Transition,
     const lastY = [...x.keys].reverse().find((k) => k.t <= a && k.y !== undefined)?.y
     const rise = how === "blur" && x.kind === "text" && lastY !== undefined
     const take: (keyof Key)[] = ["o", "blur", ...(how === "push" ? (["s"] as const) : []), ...(how === "slide" ? (["x"] as const) : []), ...(rise ? (["y"] as const) : [])]
-    const ks: Key[] = how === "snap" ? [{ t: a, o: 1 }, { t: b, o: 0, e: "hold" }] : [{ t: a, o: 1, blur: 0 }, { t: b, o: 0, blur: 10, e }]
+    const ks: Key[] = how === "snap" ? [{ t: a, o: 1 }, { t: b, o: 0, e: "hold" }] : [{ t: a, o: 1, blur: 0 }, { t: b, o: 0, blur: how === "dissolve" ? 0 : 10, e }]
     if (how === "push") ks.push({ t: a, s: lastS }, { t: b, s: lastS * 1.12, e })
     if (how === "slide" && lastX !== undefined) ks.push({ t: a, x: lastX }, { t: b, x: lastX - 240, e })
     if (rise) ks.push({ t: a, y: lastY! }, { t: b, y: lastY! - 26, e })
@@ -667,7 +682,7 @@ export function doneOf(o: Out, again: Out): number {
   return d
 }
 
-export const leadOf = (how: Transition | null, T: number) => (how === "morph" ? T / 2 + 0.25 : how === "snap" ? 0.03 : how === "dot" ? T / 2 + 0.3 : how === "wipe" || how === "sweep" || how === "iris" ? T / 2 + 0.1 : how ? 0.42 * T : 0)
+export const leadOf = (how: Transition | null, T: number) => (how === "morph" ? T / 2 + 0.25 : how === "snap" ? 0.03 : how === "dot" || how === "fill" ? T / 2 + 0.3 : how === "wipe" || how === "sweep" || how === "iris" || how === "radial" || how === "ink" || how === "bars" ? T / 2 + 0.1 : how === "burn" || how === "glitch" || how === "chroma" || how === "flash" ? 0.12 : how ? 0.42 * T : 0)
 
 /** The motion graph of a flow: its scenes built in their variants, joined by their transitions, under the camera the
     camera generator gives it. `needs`: how long each scene has to be to finish its own animation, hold and leave. */
@@ -707,7 +722,8 @@ export function compose(f: Flow, st?: Style): Graph & { choices: ReturnType<type
   const angles: (string | null)[] = []
   f.scenes.forEach((s, i) => {
     // a product scene's own camera takes an angle the film hasn't used yet
-    const pa = angleFor(s.kind, seed + i * 7, usedAngles)
+    const own = s.seed ?? seed
+    const pa = angleFor(s.kind, own + i * 7, usedAngles)
     const x: Ctx = { i, S: at[i], E: at[i] + s.dur, T, v: ch.variants[i], f, st: ms, ink: field.ink, quiet: field.quiet, tin: ch.transitions[i], tout: ch.transitions[i + 1] ?? null, ...(pa ? { angle: ANGLES[pa] } : {}) }
     const o = build(s, x, i)
     // when it's really done: what its builder says, or the last key of its own that stays put when it's made longer
@@ -717,7 +733,7 @@ export function compose(f: Flow, st?: Style): Graph & { choices: ReturnType<type
     if (said) o.done = Math.max(o.done, at[i] + T / 2 + TASTE.read.base + said.split(/\s+/).filter(Boolean).length / TASTE.read.wps - ms.hold)
     // a still scene is seen from an angle, the camera moving through it (a shot: camera.ts)
     // (the opening is never turned: square on, the camera only pushing in; guardrails.ts holds it to that)
-    const shot = !o.still ? null : i === 0 ? ({ angle: "front", move: "push" } as Shot) : shotFor(s.kind, ms, seed + i * 13, shots[i - 1] ?? undefined, usedAngles)
+    const shot = !o.still ? null : i === 0 ? ({ angle: "front", move: "push" } as Shot) : shotFor(s.kind, ms, own + i * 13, shots[i - 1] ?? undefined, usedAngles)
     shots.push(shot)
     // the angle this scene is seen from (a scene that keeps the camera square on is seen from the front)
     const seen = pa ?? shot?.angle ?? (s.kind === "app" ? null : "front")
@@ -735,7 +751,7 @@ export function compose(f: Flow, st?: Style): Graph & { choices: ReturnType<type
       const beats = o.els.filter((e) => e.kind === "text").flatMap((e) => e.keys.filter((k) => k.reveal !== undefined && k.reveal > 0 && !k.amb).map((k) => k.t)).filter((t, j, a) => a.indexOf(t) === j)
       const dark = g.tone === "dark" || (g.tone === "field" && field.ink.toLowerCase() === "#ffffff")
       const tw = said ? Math.min(0.46, textW(said, 68) / 2 / W) : 0.3
-      const motion = backdropFor({ accent: f.accent, dark, style: ms.id, words: productWords, seed: seed + i * 31, used: usedBackdrops, beats, quiet: { x: 0.5, y: 0.5, w: tw, h: 0.06 }, t0: at[i] })
+      const motion = backdropFor({ accent: f.accent, dark, style: ms.id, words: productWords, seed: own + i * 31, used: usedBackdrops, beats, quiet: { x: 0.5, y: 0.5, w: tw, h: 0.06 }, t0: at[i] })
       usedBackdrops.push(motion.kind)
       g = { ...g, motion }
     }
@@ -798,6 +814,39 @@ export function compose(f: Flow, st?: Style): Graph & { choices: ReturnType<type
       else cover(i, C, A.out ? { x: A.out.shape.x, y: A.out.shape.y, w: Math.min(A.out.shape.w, A.out.shape.h) } : { x: CX, y: CY, w: 60 }, C - T / 2, C + T / 2, into)
       depart(els, allA, C - T / 2, C + T / 2, "blur", "hold")
       arrive(els, B.enter, C + T / 2 - 0.05, C + T / 2 + Math.max(0.25, T * 0.6), how === "dot" ? "snap" : "blur", eIn === "smooth" ? "out" : eIn)
+    } else if (how === "radial" || how === "ink" || how === "fill") {
+      // a disc of the next ground from the middle: soft-edged (radial), with an organic bleeding edge (ink), or a dot
+      // swelling out from between the words into the whole frame (fill: the reference's reveal)
+      const into: Ease = ms.ease.morph === "smooth" ? "smooth" : "in"
+      const from = how === "fill" ? { x: CX, y: CY, w: 18 } : how === "ink" ? { x: CX - 140, y: CY + 60, w: 80 } : { x: CX, y: CY, w: 60 }
+      cover(i, C, from, how === "fill" ? C - T / 2 - 0.3 : C - T / 2, C + T / 2, into)
+      const cv = els[els.length - 1]
+      cv.c = { edge: how === "radial" ? "soft" : how === "ink" ? "ink" : "orb", accent: f.accent }
+      depart(els, allA, C - T / 2, C + T / 2, "blur", "hold")
+      arrive(els, B.enter, C + T / 2 - 0.05, C + T / 2 + Math.max(0.25, T * 0.6), "blur", eIn === "smooth" ? "out" : eIn)
+    } else if (how === "bars") {
+      // upright bars dropping in turn, each the next ground, until they are the frame
+      const n = 8
+      const fill = groundFill(groundOf[i], field.base)
+      for (let k = 0; k < n; k++) {
+        const a = C - T / 2 + (k * T * 0.5) / n
+        const bw = W / n + 2
+        els.push(el(`bar${i}_${k}`, "box", a, C + T / 2 + 0.03, 90, [{ t: a, x: (k + 0.5) * (W / n), y: -H / 2, w: bw, h: 0.01, fill }, { t: a + T * 0.5, y: H / 2, h: H + 40, e: "inOut" }]))
+      }
+      const plain = plainAt(C)
+      if (plain >= 0) grounds.splice(plain, 1)
+      grounds.push({ t: C + T / 2, g: groundOf[i], blend: 0 })
+      depart(els, allA, C - T / 2, C + T / 2, "blur", "hold")
+      arrive(els, B.enter, C + T / 2 - 0.05, C + T / 2 + Math.max(0.25, T * 0.6), "blur", eIn === "smooth" ? "out" : eIn)
+    } else if (how === "burn" || how === "glitch" || how === "chroma" || how === "flash") {
+      // an effect over the whole frame peaking at the cut (film-flow's fx layer), the scenes swapping under it
+      const a = C - Math.max(0.22, T * 0.55)
+      const b = C + Math.max(0.22, T * 0.55)
+      els.push(el(`fx${i}`, "fx", a, b, 99, [{ t: a, o: 0 }, { t: C, o: 1, e: "in" }, { t: b, o: 0, e: "out" }], { fx: how, accent: f.accent }))
+      depart(els, allA, C - 0.03, C, "snap", "hold")
+      arrive(els, B.enter, C, C + T, "snap", eIn === "smooth" ? "out" : eIn)
+      const plain = plainAt(C)
+      if (plain >= 0) grounds[plain] = { ...grounds[plain], blend: how === "burn" || how === "flash" ? 0 : 0.12 }
     } else if (how === "snap") {
       depart(els, allA, C - 0.03, C, "snap", "hold")
       arrive(els, B.enter, C, C + T, "snap", eIn === "smooth" ? "out" : eIn)
@@ -821,6 +870,17 @@ export function compose(f: Flow, st?: Style): Graph & { choices: ReturnType<type
   // how long each scene must be: its own animation, the style's hold, then the lead its way out needs
   const needs = built.map((o, i) => Math.round((o.done - at[i] + ms.hold + leadOf(ch.transitions[i + 1] ?? null, T) + (i === 0 ? 0 : 0)) * 100) / 100)
   return { dur, els, cam, dof, grounds, cuts, accent: f.accent, ink: field.ink, quiet: field.quiet, name: f.name, lag: ms.lag, choices: ch, needs, style: ms, angles }
+}
+
+/** One scene drawn again: a new seed of its own (its variant, its shot, its backdrop, its engine's composition, the cut
+    into it are all drawn from it), any choice made by hand for it let go, every scene fitted again. The rest of the
+    film stays as it was. */
+export function regenerate(f: Flow, i: number): Flow {
+  const s = f.scenes[i]
+  if (!s) return f
+  const seed = ((s.seed ?? hash(f.name) + i * 101) + 7919) % 1000003
+  const style = f.style ? { ...f.style, ...(f.style.variants ? { variants: f.style.variants.map((v, k) => (k === i ? null : v)) } : {}), ...(f.style.transitions ? { transitions: f.style.transitions.map((v, k) => (k === i ? null : v)) } : {}) } : f.style
+  return fit({ ...f, ...(style ? { style } : {}), scenes: f.scenes.map((x, k) => (k === i ? { ...x, seed } : x)) })
 }
 
 /** A film composed and read against the guardrails (guardrails.ts): the graph, and the verdict. What the server, the

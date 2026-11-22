@@ -1994,6 +1994,16 @@ export default function App() {
         {sideShown && <aside className="flex w-[300px] shrink-0 overflow-hidden">{layersPanel(undefined, false, rail ? null : appFoot)}</aside>}
         <main aria-label="Stage" className="stage-ground relative flex min-w-0 flex-1 flex-col">
           {surface}
+          {/* while the film is made, the canvas says which scene and what the engine is up to in it */}
+          {exporter.state.phase === "working" && exporter.state.line && (
+            <div role="status" aria-live="polite" className="pointer-events-none absolute inset-x-0 bottom-5 flex justify-center px-4">
+              <p className="max-w-[60ch] rounded-full bg-[color-mix(in_srgb,var(--surface-1)_88%,transparent)] px-4 py-2 text-body text-fg shadow-[0_8px_30px_-12px_rgba(0,0,0,0.5)] backdrop-blur-md">
+                <span className="text-fg-3 tabular-nums">Scene {(exporter.state.scene ?? 0) + 1} of {exporter.state.scenes}</span>
+                <span className="mx-2 text-fg-3">·</span>
+                {exporter.state.line}
+              </p>
+            </div>
+          )}
         </main>
         {!focus && (
           <Inspector title={inspectTitle} icon={inspectorIcon(comp, csel)}>

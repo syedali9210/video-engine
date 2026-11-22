@@ -10,6 +10,7 @@ import type { SceneFx } from "./fx"
 import type { Paint } from "./paint"
 import type { AngleId, MotionId } from "./poses"
 import type { TextAnim } from "./textanim"
+import { FLOW_TEMPLATES } from "./flowTemplates"
 
 /** What a device's screen shows: whatever is open in the engine, one animation from the library, or a picture. */
 export type Content = { kind: "current" } | { kind: "anim"; id: string } | { kind: "image"; src: string; name: string }
@@ -682,3 +683,5 @@ export const TEMPLATES: Template[] = [
       }),
   },
 ]
+// the generator's films: one per motion style and one per engine (flowTemplates.ts), made from the product's own words
+TEMPLATES.push(...FLOW_TEMPLATES)

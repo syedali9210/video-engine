@@ -19,7 +19,9 @@ export type Ground = ({ tone: "field"; variant: Composition; grain?: number; fin
 /** a card the film shows (a post, a message, a result): drawn from its words, or the product's own, captured (`src`,
     `h` its height drawn 900 px wide) */
 export type Card = { by?: string; handle?: string; tag?: string; lines: string[]; src?: string; h?: number }
-type Base = { dur: number; ground: Ground; meaning?: Meaning }
+/** `seed`: the scene's own draw (its variant, shot, backdrop, engine, the cut into it): change it to regenerate that
+    scene alone (compose.ts regenerate) */
+type Base = { dur: number; ground: Ground; meaning?: Meaning; seed?: number }
 export type FlowScene = Base &
   (
     | { kind: "words"; text: string; big?: boolean }
@@ -30,9 +32,11 @@ export type FlowScene = Base &
         piece (assemble.ts); `w`, `h` its size, `press` the words on the button to press (else its primary one) */
     | { kind: "component"; src: string; w: number; h: number; parts: Part[]; press?: string; radius?: number }
     /** an engine (engines.ts): dither (subject: butterfly, flower, orb, ripple), cartoon (flower, blob, doodles),
-        mograph (panels; `words` on its buttons, `images` in its panels), or embed (`slots`: engines in styled frames,
-        `layout` full|card|split|grid|pip, `style` glass|flat|device|polaroid) */
-    | { kind: "engine"; engine: "dither" | "cartoon" | "mograph" | "embed"; subject?: string; words?: string[]; images?: string[]; layout?: string; style?: string; slots?: { engine: "dither" | "cartoon" | "mograph" | "satin"; subject?: string }[] }
+        mograph (panels; `words` on its buttons, `images` in its panels), geometry (the deconstruct film's moves:
+        `numbers` as dots, bars and rolling figures, `words` beside them or gathered in glyphs, `reveal` two words a
+        dot swells between to fill the frame), or embed (`slots`: engines in styled frames, `layout`
+        full|card|split|grid|pip, `style` glass|flat|device|polaroid) */
+    | { kind: "engine"; engine: "dither" | "cartoon" | "mograph" | "embed" | "geometry"; subject?: string; words?: string[]; images?: string[]; numbers?: string[]; reveal?: [string, string]; layout?: string; style?: string; slots?: { engine: "dither" | "cartoon" | "mograph" | "satin" | "geometry"; subject?: string }[] }
     | { kind: "app"; media: string; icon?: string; focus?: { x: number; y: number }; aspect?: number }
     | { kind: "tour"; media: string; aspect?: number; stops?: { x: number; y: number; z?: number }[]; press?: { x: number; y: number } }
     | { kind: "orbit"; items: string[]; name: string; logo?: string }
