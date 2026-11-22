@@ -105,7 +105,7 @@ export function Learning({ api, state, gallery, refs, taste, onReload, onPreview
                       <span className="block text-body">{r.label}</span>
                       {/* a reason given again and again, as a line for the taste file (TASTE.md), to paste in */}
                       {r.quotes.length >= 2 && (
-                        <button type="button" onClick={() => void navigator.clipboard.writeText(`- **${r.label}** (learned from ${r.quotes.length} verdicts: ${r.quotes.slice(0, 3).map((q) => `“${q}”`).join(", ")})`)} className="press shrink-0 rounded-md px-1.5 py-0.5 text-caption text-fg-3 hover:bg-surface-2 hover:text-fg">
+                        <button type="button" onClick={() => void navigator.clipboard.writeText(`- **${r.label}** (learned from ${r.quotes.length} verdicts: ${r.quotes.slice(0, 3).map((q) => `“${q}”`).join(", ")})`)} className="shrink-0 rounded-md px-1.5 py-0.5 text-caption text-fg-3 hover:bg-surface-2 hover:text-fg">
                           Copy as a TASTE.md rule
                         </button>
                       )}
@@ -175,7 +175,7 @@ export function Learning({ api, state, gallery, refs, taste, onReload, onPreview
           {msg.ok ? <Check size={14} aria-hidden className="mt-px shrink-0" /> : <WarningCircle size={14} aria-hidden className="mt-px shrink-0 text-bad-ink" />}
           {msg.text}
           {msg.ok && /inbox/.test(msg.text) && (
-            <button type="button" onClick={onInbox} className="press ml-1 font-medium text-fg underline decoration-fg-3 underline-offset-4">
+            <button type="button" onClick={onInbox} className="ml-1 font-medium text-fg underline decoration-fg-3 underline-offset-4">
               Open it
             </button>
           )}

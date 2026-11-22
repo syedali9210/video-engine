@@ -107,7 +107,7 @@ export function Palette({ open, onClose, items: own, query: start = "", search }
           {FILTERS.map((f) => {
             const on = only.includes(f.id)
             return (
-              <button key={f.id} type="button" aria-pressed={on} onClick={() => setOnly((o) => (on ? o.filter((x) => x !== f.id) : [...o, f.id]))} className={`press btn chip flex h-7 items-center gap-1.5 rounded-full pl-2 text-caption font-medium ${on ? "pr-1.5" : "pr-2.5 text-fg-2"}`}>
+              <button key={f.id} type="button" aria-pressed={on} onClick={() => setOnly((o) => (on ? o.filter((x) => x !== f.id) : [...o, f.id]))} className={`btn chip flex h-7 items-center gap-1.5 rounded-full pl-2 text-caption font-medium ${on ? "pr-1.5" : "pr-2.5 text-fg-2"}`}>
                 <f.icon size={14} aria-hidden />
                 {f.name}
                 {on && <X size={11} aria-hidden className="opacity-70" />}

@@ -67,7 +67,7 @@ export function PaintStack({ paints, set, aspect, accent, base }: { paints: Pain
                     setSel(made.at(-1)?.id ?? null)
                     closePopover(e.currentTarget)
                   }}
-                  className="press group text-left"
+                  className="group text-left"
                 >
                   <span aria-hidden className="block aspect-video rounded-md shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)] group-hover:shadow-[inset_0_0_0_1px_var(--fg-3)]" style={{ background: stackCss(made, 80, 45).replace(/^background:\s*/, "").replace(/;[\s\S]*$/, "") }} />
                   <span className="mt-1 block truncate text-micro font-medium text-fg-2 group-hover:text-fg">{pr.name}</span>
@@ -85,7 +85,7 @@ export function PaintStack({ paints, set, aspect, accent, base }: { paints: Pain
             const menu = `paint-menu-${p.id}`
             return (
               <li key={p.id} className={`flex h-9 items-center gap-1 border-b pl-1.5 pr-1 last:border-b-0 ${on ? "bg-surface-2" : ""}`}>
-                <button type="button" aria-current={on || undefined} onClick={() => setSel(p.id)} className="press flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 pl-1 text-left">
+                <button type="button" aria-current={on || undefined} onClick={() => setSel(p.id)} className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 pl-1 text-left">
                   <span aria-hidden className="h-5 w-5 shrink-0 rounded shadow-[inset_0_0_0_1px_rgb(0_0_0/0.14)]" style={{ background: swatchOf(p), opacity: p.hidden ? 0.4 : 1 }} />
                   <span className={`truncate text-body ${on ? "font-medium text-fg" : "text-fg-2"} ${p.hidden ? "line-through decoration-fg-3" : ""}`}>{KIND_NAME[p.kind]}</span>
                   {p.blend !== "normal" && <span className="truncate text-caption text-fg-3">{title(p.blend)}</span>}
@@ -125,7 +125,7 @@ export function PaintStack({ paints, set, aspect, accent, base }: { paints: Pain
                           run()
                           closePopover(e.currentTarget)
                         }}
-                        className="press flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-body hover:bg-surface-2 disabled:opacity-40"
+                        className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-body hover:bg-surface-2 disabled:opacity-40"
                       >
                         <I size={15} aria-hidden className="text-fg-2" />
                         {label}
@@ -147,7 +147,7 @@ export function PaintStack({ paints, set, aspect, accent, base }: { paints: Pain
           onClick={() => {
             void navigator.clipboard?.writeText(stackCss(paints, Math.round(1000 * aspect), 1000, /^#|^rgb/.test(base) ? base : "")).then(() => setCopied(true))
           }}
-          className="press mt-3 flex items-center gap-1.5 text-caption font-medium text-fg-2 hover:text-fg"
+          className="mt-3 flex items-center gap-1.5 text-caption font-medium text-fg-2 hover:text-fg"
         >
           {copied ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
           {copied ? "Copied" : "Copy as CSS"}
@@ -254,7 +254,7 @@ function PaintEditor({ p, all, set, aspect }: { p: Paint; all: Paint[]; set: (pa
               aria-checked={drift.kind === d.id}
               title={d.hint}
               onClick={() => set({ drift: d.id === "none" ? undefined : { ...drift, kind: d.id } })}
-              className={`press h-7 truncate rounded-md px-1 text-caption font-medium ${drift.kind === d.id ? "bg-surface text-fg shadow-[0_0_0_1.5px_var(--fg)] dark:bg-surface-2" : "text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg"}`}
+              className={`h-7 truncate rounded-md px-1 text-caption font-medium ${drift.kind === d.id ? "bg-surface text-fg shadow-[0_0_0_1.5px_var(--fg)] dark:bg-surface-2" : "text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg"}`}
             >
               {d.name}
             </button>
@@ -427,7 +427,7 @@ function StopFields({ stop, solid, canRemove, set, remove }: { stop: Stop; solid
   useEffect(() => setHex(stop.color), [stop.color])
   return (
     <div className="flex items-center gap-1.5">
-      <label className="press relative h-8 w-8 shrink-0 cursor-pointer overflow-hidden rounded-md shadow-[inset_0_0_0_1px_rgb(0_0_0/0.14)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-fg" style={{ background: `linear-gradient(${rgba(stop.color, stop.alpha)}, ${rgba(stop.color, stop.alpha)}), ${CHECKER}` }}>
+      <label className="relative h-8 w-8 shrink-0 cursor-pointer overflow-hidden rounded-md shadow-[inset_0_0_0_1px_rgb(0_0_0/0.14)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-fg" style={{ background: `linear-gradient(${rgba(stop.color, stop.alpha)}, ${rgba(stop.color, stop.alpha)}), ${CHECKER}` }}>
         <span className="sr-only">Colour</span>
         <input type="color" value={stop.color} onChange={(e) => set({ color: e.target.value })} className="absolute inset-0 cursor-pointer opacity-0" />
       </label>

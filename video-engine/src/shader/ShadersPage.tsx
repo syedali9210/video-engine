@@ -422,12 +422,12 @@ function Output({ job, busy, onRender, onUse }: { job: Job | null; busy: boolean
   if (job?.state === "done" && job.url)
     return (
       <span className="flex items-center gap-1">
-        <a href={`${job.url}?download`} download className="press btn btn-2 flex h-9 items-center gap-2 rounded-full px-3.5 text-body font-medium">
+        <a href={`${job.url}?download`} download className="btn btn-2 flex h-9 items-center gap-2 rounded-full px-3.5 text-body font-medium">
           <DownloadSimple size={16} aria-hidden />
           Download
         </a>
         {onUse && (
-          <button type="button" onClick={onUse} className="press btn btn-ink flex h-9 items-center gap-2 rounded-full px-3.5 text-body font-medium">
+          <button type="button" onClick={onUse} className="btn btn-ink flex h-9 items-center gap-2 rounded-full px-3.5 text-body font-medium">
             <FilmStrip size={16} aria-hidden />
             Use in film
           </button>
@@ -442,7 +442,7 @@ function Output({ job, busy, onRender, onUse }: { job: Job | null; busy: boolean
           {job!.state === "queued" ? "Waiting…" : job!.state === "encoding" ? "Encoding…" : `${job!.frame} / ${job!.total}`}
         </span>
       )}
-      <button type="button" disabled={busy} onClick={onRender} className="press btn btn-ink flex h-9 items-center gap-2 rounded-full px-4 text-body font-medium disabled:opacity-50">
+      <button type="button" disabled={busy} onClick={onRender} className="btn btn-ink flex h-9 items-center gap-2 rounded-full px-4 text-body font-medium disabled:opacity-50">
         {job?.state === "error" ? "Try again" : "Render video"}
       </button>
     </span>

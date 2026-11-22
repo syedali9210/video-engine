@@ -97,7 +97,7 @@ export function EaseField({ id, value, set, fallback }: { id: string; value: str
             ))}
             <option>Custom</option>
           </Select>
-          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press rounded px-1.5 text-caption font-medium text-fg-2 hover:text-fg">
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="rounded px-1.5 text-caption font-medium text-fg-2 hover:text-fg">
             Curve
           </button>
         </span>
@@ -153,7 +153,7 @@ export function DesignSection({ l, set, size }: { l: MovingLayer; set: Setter<Mo
       <Section title="Position">
         <div role="group" aria-label="Align in the frame" className="mb-2 grid grid-cols-6 gap-1">
           {align.map(([label, run], i) => (
-            <button key={label} type="button" title={label} aria-label={label} onClick={run} className="press grid h-7 place-items-center rounded-md text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg">
+            <button key={label} type="button" title={label} aria-label={label} onClick={run} className="grid h-7 place-items-center rounded-md text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg">
               {icon(i)}
             </button>
           ))}
@@ -238,7 +238,7 @@ export function AnimateSection({ l, set, scene, auto }: { l: MovingLayer; set: S
               </>
             )}
             {l.entry && (
-              <button type="button" onClick={() => set({ entry: undefined })} className="press pl-2.5 text-caption font-medium text-fg-2 underline decoration-fg-3 underline-offset-4 hover:text-fg">
+              <button type="button" onClick={() => set({ entry: undefined })} className="pl-2.5 text-caption font-medium text-fg-2 underline decoration-fg-3 underline-offset-4 hover:text-fg">
                 Back to auto timing
               </button>
             )}
@@ -303,7 +303,7 @@ export function TitleAnimPicker({ id, current, onPick }: { id: string; current?:
   const now = current ? TEXT_ANIMS.find((p) => key(p.anim) === key(current)) : undefined
   return (
     <>
-      <button type="button" popoverTarget={menu} className={`${field} press mt-2 flex h-8 w-full items-center justify-between px-2.5 text-body`}>
+      <button type="button" popoverTarget={menu} className={`${field} mt-2 flex h-8 w-full items-center justify-between px-2.5 text-body`}>
         <span className="text-fg-2">Title animations</span>
         <span className="truncate text-caption text-fg-3">{current ? (now?.name ?? "Your own") : `${TEXT_ANIMS.length} in the kit`}</span>
       </button>
@@ -319,7 +319,7 @@ export function TitleAnimPicker({ id, current, onPick }: { id: string; current?:
                 }}
                 aria-pressed={now?.id === p.id}
                 title={p.hint}
-                className="press block w-full rounded-lg text-left"
+                className="block w-full rounded-lg text-left"
               >
                 <span className={`grid aspect-[16/9] place-items-center overflow-hidden rounded-lg bg-canvas ${now?.id === p.id ? "shadow-[inset_0_0_0_1.5px_var(--sel)]" : "hover:shadow-[inset_0_0_0_1px_var(--line-strong)]"}`}>
                   <AnimSample anim={p.anim} text="Launch" className="text-[17px] font-semibold leading-none tracking-[-0.03em]" />
@@ -408,7 +408,7 @@ export function TitleAnimFields({ id: key, a, put }: { id: string; a: TextAnim; 
         <Row label="Starts in a colour" htmlFor={id("tint")}>
           <span className="flex items-center gap-1">
             {a.tint ? (
-              <button type="button" onClick={() => put({ tint: undefined })} className="press rounded px-1.5 text-caption text-fg-3 hover:text-fg">
+              <button type="button" onClick={() => put({ tint: undefined })} className="rounded px-1.5 text-caption text-fg-3 hover:text-fg">
                 Clear
               </button>
             ) : (
@@ -530,7 +530,7 @@ export function CursorPanel({ l, set }: { l: CursorLayer; set: Setter<CursorLaye
       <input aria-label="Name" value={l.label} onChange={(e) => set({ label: e.target.value })} className={`${field} h-8 w-full px-2.5 text-body`} />
       <div className="mt-2.5 flex items-center gap-2">
         {COLORS.map((c) => (
-          <button key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={l.color === c} onClick={() => set({ color: c })} className={`press h-7 w-7 rounded-full ${l.color === c ? "outline outline-[1.5px] outline-offset-2 outline-fg" : ""}`} style={{ background: c }} />
+          <button key={c} type="button" aria-label={`Colour ${c}`} aria-pressed={l.color === c} onClick={() => set({ color: c })} className={`h-7 w-7 rounded-full ${l.color === c ? "outline outline-[1.5px] outline-offset-2 outline-fg" : ""}`} style={{ background: c }} />
         ))}
         <input type="color" aria-label="Another colour" value={l.color} onChange={(e) => set({ color: e.target.value })} className="h-7 w-9 cursor-pointer rounded bg-transparent" />
       </div>

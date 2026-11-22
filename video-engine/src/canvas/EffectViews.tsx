@@ -65,7 +65,7 @@ export function EffectGallery({ onPick, current, drag }: { onPick: (p: EffectPre
             draggable={drag}
             onDragStart={drag ? (e) => e.dataTransfer.setData("application/x-canvas", JSON.stringify({ kind: "effect", id: p.id })) : undefined}
             onClick={() => onPick(p)}
-            className={`press block w-full text-left ${drag ? "cursor-grab active:cursor-grabbing" : ""}`}
+            className={`block w-full text-left ${drag ? "cursor-grab active:cursor-grabbing" : ""}`}
           >
             <EffectPreview effect={p.effect} className={`relative block aspect-[4/3] overflow-hidden rounded-md shadow-[0_0_0_1px_var(--line)] ${current === p.id ? "outline outline-2 outline-offset-1 outline-sel" : ""}`} />
             <span className="mt-1 block truncate text-caption text-fg-2">{p.name}</span>
@@ -87,7 +87,7 @@ function Chips<T extends string>({ label, value, options, set, cols = 3 }: { lab
           role="radio"
           aria-checked={value === o.value}
           onClick={() => set(o.value)}
-          className={`press h-7 truncate rounded-md px-1.5 text-caption font-medium ${value === o.value ? "k-tint k-ink" : "text-fg-2 hover:bg-surface-2 hover:text-fg"}`}
+          className={`h-7 truncate rounded-md px-1.5 text-caption font-medium ${value === o.value ? "k-tint k-ink" : "text-fg-2 hover:bg-surface-2 hover:text-fg"}`}
           style={value === o.value ? ({ "--k": "var(--k-effect)" } as React.CSSProperties) : undefined}
         >
           {o.label}
@@ -193,14 +193,14 @@ export function EffectFields({ value: e, set, id }: { value: Effect; set: (e: Ef
             <span key={i} className="flex items-center rounded-md py-1 pl-1 pr-0.5 shadow-[inset_0_0_0_1px_var(--line)]">
               <input type="color" aria-label={`Ink ${i + 1}`} value={toHex(c)} onChange={(x) => up({ colors: [ground, ...inks.map((y, j) => (j === i ? x.target.value : y))] })} className="h-6 w-7 cursor-pointer rounded border-0 bg-transparent" />
               {inks.length > 1 && (
-                <button type="button" aria-label={`Remove ink ${i + 1}`} onClick={() => up({ colors: [ground, ...inks.filter((_, j) => j !== i)] })} className="press grid h-6 w-5 place-items-center text-fg-3 hover:text-fg">
+                <button type="button" aria-label={`Remove ink ${i + 1}`} onClick={() => up({ colors: [ground, ...inks.filter((_, j) => j !== i)] })} className="grid h-6 w-5 place-items-center text-fg-3 hover:text-fg">
                   <X size={11} />
                 </button>
               )}
             </span>
           ))}
           {inks.length < (scene ? 6 : 3) && (
-            <button type="button" aria-label="Add an ink" onClick={() => up({ colors: [ground, ...inks, inks.at(-1) ?? "#ffffff"] })} className="press grid h-8 w-8 place-items-center rounded-md text-fg-2 hover:bg-surface-2">
+            <button type="button" aria-label="Add an ink" onClick={() => up({ colors: [ground, ...inks, inks.at(-1) ?? "#ffffff"] })} className="grid h-8 w-8 place-items-center rounded-md text-fg-2 hover:bg-surface-2">
               <Plus size={13} />
             </button>
           )}

@@ -193,18 +193,18 @@ export function CreateDialog({ open, onClose, ctx, anchors, onPick, kind }: { op
           <div className="flex items-center gap-1.5">
             <span className="text-caption text-fg-3">Colour</span>
             {[...found, ...(anchor && !found.includes(anchor) ? [anchor] : [])].map((c) => (
-              <button key={c} type="button" onClick={() => setAnchor(c)} aria-pressed={colour === c} title={c} className={`press h-6 w-6 rounded-full ${colour === c ? "shadow-[0_0_0_2px_var(--surface),0_0_0_3.5px_var(--sel)]" : "shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]"}`} style={{ background: c }}>
+              <button key={c} type="button" onClick={() => setAnchor(c)} aria-pressed={colour === c} title={c} className={`h-6 w-6 rounded-full ${colour === c ? "shadow-[0_0_0_2px_var(--surface),0_0_0_3.5px_var(--sel)]" : "shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]"}`} style={{ background: c }}>
                 <span className="sr-only">{c}</span>
               </button>
             ))}
-            <label className="press relative grid h-6 w-6 cursor-pointer place-items-center rounded-full text-fg-3 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg" title="Another colour">
+            <label className="relative grid h-6 w-6 cursor-pointer place-items-center rounded-full text-fg-3 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg" title="Another colour">
               <Plus size={12} aria-hidden />
               <input type="color" aria-label="Another colour" value={colour} onChange={(e) => setAnchor(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
             </label>
           </div>
           <div role="radiogroup" aria-label="Harmony" className="flex flex-wrap items-center gap-1">
             {HARMONIES.map((h) => (
-              <button key={h.id} type="button" role="radio" aria-checked={harmony === h.id} title={h.hint} onClick={() => setHarmony(h.id)} className={`press h-7 rounded-md px-2.5 text-caption font-medium ${harmony === h.id ? "bg-fg text-surface" : "text-fg-2 hover:bg-surface-2"}`}>
+              <button key={h.id} type="button" role="radio" aria-checked={harmony === h.id} title={h.hint} onClick={() => setHarmony(h.id)} className={`h-7 rounded-md px-2.5 text-caption font-medium ${harmony === h.id ? "bg-fg text-surface" : "text-fg-2 hover:bg-surface-2"}`}>
                 {h.name}
               </button>
             ))}
@@ -238,7 +238,7 @@ export function CreateDialog({ open, onClose, ctx, anchors, onPick, kind }: { op
             const short = (c.needs ?? 0) > ctx.more.length
             return (
               <li key={c.id}>
-                <button type="button" disabled={short} onClick={() => onPick(doc, c)} className="press group flex w-full flex-col gap-2 rounded-lg p-1.5 text-left enabled:hover:bg-surface-2 enabled:hover:shadow-[inset_0_0_0_1px_var(--line-strong)] disabled:cursor-not-allowed">
+                <button type="button" disabled={short} onClick={() => onPick(doc, c)} className="group flex w-full flex-col gap-2 rounded-lg p-1.5 text-left enabled:hover:bg-surface-2 enabled:hover:shadow-[inset_0_0_0_1px_var(--line-strong)] disabled:cursor-not-allowed">
                   <DocSketch doc={doc} className={`w-full rounded-md ${short ? "opacity-40 grayscale" : ""}`} />
                   <span className="px-1 pb-1">
                     <span className="flex items-baseline justify-between gap-2">

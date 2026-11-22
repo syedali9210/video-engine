@@ -37,7 +37,7 @@ export function WorkApi({ row }: { row: string }) {
   const backups = st.providers.filter((p) => p.id !== "gemini")
   const name = (id: string) => st.providers.find((p) => p.id === id)?.name ?? id
   const fold = (id: keyof typeof open, title: string, aside: string) => (
-    <button type="button" aria-expanded={open[id]} onClick={() => setOpen({ ...open, [id]: !open[id] })} className="press group flex w-full items-center gap-2 py-3.5 text-left">
+    <button type="button" aria-expanded={open[id]} onClick={() => setOpen({ ...open, [id]: !open[id] })} className="group flex w-full items-center gap-2 py-3.5 text-left">
       <CaretRight size={11} weight="bold" aria-hidden className={`shrink-0 text-fg-3 transition-transform duration-150 ease-out group-hover:text-fg ${open[id] ? "rotate-90" : ""}`} />
       <span className="text-body font-medium">{title}</span>
       <span className="text-caption text-fg-3">{aside}</span>
@@ -65,7 +65,7 @@ export function WorkApi({ row }: { row: string }) {
       <div>
         {fold("backups", "Backups", `${backups.filter((p) => p.ready).length} of ${backups.length} set up`)}
         {open.backups && (
-          <div className="rise-in divide-y border-t pl-5">
+          <div className="divide-y border-t pl-5">
             {backups.map((p) => (
               <ProviderRow key={p.id} p={p} row={row} set={setSt} />
             ))}
@@ -75,7 +75,7 @@ export function WorkApi({ row }: { row: string }) {
       <div>
         {fold("jobs", "Jobs and recent answers", st.log.length ? `last ${new Date(st.log[0].at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}` : "nothing asked yet")}
         {open.jobs && (
-          <div className="rise-in space-y-4 border-t pb-4 pl-5 pt-3.5">
+          <div className="space-y-4 border-t pb-4 pl-5 pt-3.5">
             <ul className="space-y-1.5">
               {st.jobs.map((j) => (
                 <li key={j.id} className="grid gap-x-6 text-caption sm:grid-cols-[180px_1fr]">
@@ -190,7 +190,7 @@ function ProviderRow({ p, row, set }: { p: Provider; row: string; set: (s: WorkS
             {p.key && (
               <span className="mt-1 block text-caption text-fg-3">
                 Kept in .env.local on this machine; the page never sees it.
-                <button type="button" onClick={() => void save({ key: "" }, "key")} className="press ml-1.5 font-medium text-fg-2 underline decoration-fg-3 underline-offset-4">
+                <button type="button" onClick={() => void save({ key: "" }, "key")} className="ml-1.5 font-medium text-fg-2 underline decoration-fg-3 underline-offset-4">
                   Remove it
                 </button>
               </span>

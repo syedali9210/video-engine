@@ -193,7 +193,7 @@ export function KitPanel({ onUse, onReferences }: { onUse: (item: KitItem) => vo
         <ul className="grid grid-cols-2 gap-2">
           {titles.map((t) => (
             <li key={t.id}>
-              <button type="button" draggable onDragStart={drag(t)} onClick={() => onUse(t)} title={`${t.name} · ${from(t)}: drag it onto the stage, or click to add it`} className="press block w-full cursor-grab rounded-lg text-left active:cursor-grabbing">
+              <button type="button" draggable onDragStart={drag(t)} onClick={() => onUse(t)} title={`${t.name} · ${from(t)}: drag it onto the stage, or click to add it`} className="block w-full cursor-grab rounded-lg text-left active:cursor-grabbing">
                 <span className="grid aspect-[16/10] place-items-center overflow-hidden rounded-lg bg-canvas px-2 text-center hover:shadow-[inset_0_0_0_1px_var(--line-strong)]">
                   <AnimSample
                     anim={t.anim}
@@ -215,7 +215,7 @@ export function KitPanel({ onUse, onReferences }: { onUse: (item: KitItem) => vo
           <ul className="grid grid-cols-3 gap-2">
             {grounds.map((g) => (
               <li key={g.id}>
-                <button type="button" draggable onDragStart={drag(g)} onClick={() => onUse(g)} title={`${g.name} · ${from(g)}`} className="press block w-full text-left">
+                <button type="button" draggable onDragStart={drag(g)} onClick={() => onUse(g)} title={`${g.name} · ${from(g)}`} className="block w-full text-left">
                   <span aria-hidden className="block aspect-video rounded-md shadow-[inset_0_0_0_1px_rgb(0_0_0/0.1)]" style={{ backgroundColor: g.ground, backgroundImage: layersCss(glowPaints(g), 160, 90) }} />
                   <span className="mt-1 block truncate px-0.5 text-micro text-fg-3">{g.name}</span>
                 </button>
@@ -230,7 +230,7 @@ export function KitPanel({ onUse, onReferences }: { onUse: (item: KitItem) => vo
           <ul className="space-y-1">
             {shots.map((s) => (
               <li key={s.id}>
-                <button type="button" draggable onDragStart={drag(s)} onClick={() => onUse(s)} className="press flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-surface-2">
+                <button type="button" draggable onDragStart={drag(s)} onClick={() => onUse(s)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-surface-2">
                   <FilmSlate size={14} aria-hidden className="shrink-0 text-fg-3" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-body">{s.name}</span>

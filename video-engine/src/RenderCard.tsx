@@ -45,7 +45,7 @@ export function RenderCard({ state, onRetry, onClose, onOptions }: { state: Expo
     const detail = state.line && state.scene !== undefined ? `Scene ${state.scene + 1} of ${state.scenes}: ${state.line}${eta ? ` · ${eta}` : ""}` : state.total > 1 ? `Frame ${state.done} of ${state.total}${eta ? ` · ${eta}` : ""}` : state.label
     if (small)
       return (
-        <button type="button" onClick={() => setSmall(false)} aria-label="Show the export's progress" className="render-card small press flex items-center gap-2.5 text-body font-medium">
+        <button type="button" onClick={() => setSmall(false)} aria-label="Show the export's progress" className="render-card small flex items-center gap-2.5 text-body font-medium">
           <ProgressRing value={pct} size={28} />
           <span className="tabular-nums">{pct != null ? `${Math.round(pct * 100)}%` : "Exporting…"}</span>
           <ArrowsOutSimple size={14} aria-hidden className="text-fg-3" />
@@ -55,7 +55,7 @@ export function RenderCard({ state, onRetry, onClose, onOptions }: { state: Expo
       <section aria-label="Export in progress" className="render-card">
         <div className="flex items-start gap-2">
           <Making progress={pct} detail={detail} className="min-w-0 flex-1" />
-          <button type="button" onClick={() => setSmall(true)} aria-label="Fold it into a pill" className="press -mr-1 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-surface-2 hover:text-fg">
+          <button type="button" onClick={() => setSmall(true)} aria-label="Fold it into a pill" className="-mr-1 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-surface-2 hover:text-fg">
             <ArrowsInSimple size={16} aria-hidden />
           </button>
         </div>
@@ -72,7 +72,7 @@ export function RenderCard({ state, onRetry, onClose, onOptions }: { state: Expo
       <section aria-label="The export stopped" className="render-card">
         <div className="flex items-start gap-2">
           <Problem compact error={state.message} onRetry={onRetry} className="min-w-0 flex-1" />
-          <button type="button" onClick={onClose} aria-label="Close" className="press -mr-1 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-surface-2 hover:text-fg">
+          <button type="button" onClick={onClose} aria-label="Close" className="-mr-1 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-surface-2 hover:text-fg">
             <X size={15} aria-hidden />
           </button>
         </div>
@@ -95,7 +95,7 @@ export function RenderCard({ state, onRetry, onClose, onOptions }: { state: Expo
             {state.checks ? (state.checks.pass ? " · the file checks out" : "") : ""}
           </span>
         </span>
-        <button type="button" onClick={onClose} aria-label="Close" className="press -mr-1 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-surface-2 hover:text-fg">
+        <button type="button" onClick={onClose} aria-label="Close" className="-mr-1 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-surface-2 hover:text-fg">
           <X size={15} aria-hidden />
         </button>
       </div>
@@ -110,7 +110,7 @@ export function RenderCard({ state, onRetry, onClose, onOptions }: { state: Expo
         </ul>
       )}
       {state.kind === "video" && state.id && (
-        <button type="button" onClick={onOptions} className="press btn btn-2 mt-3.5 flex h-9 w-full items-center justify-center gap-2 rounded-full text-body font-medium">
+        <button type="button" onClick={onOptions} className="btn btn-2 mt-3.5 flex h-9 w-full items-center justify-center gap-2 rounded-full text-body font-medium">
           <SlidersHorizontal size={15} aria-hidden />
           Thumbnails, a review link, your verdict
         </button>

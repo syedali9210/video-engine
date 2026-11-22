@@ -114,28 +114,11 @@ export function Count({ n, tone = "neutral" }: { n: number; tone?: "warn" | "bad
 // narrow: by the width of the header it sits in (a container), not the window's: the side panels decide the room
 const HIDE_BELOW = { sm: "hidden sm:inline", md: "hidden md:inline", lg: "hidden lg:inline", xl: "hidden xl:inline", "2xl": "hidden 2xl:inline", always: "sr-only", narrow: "hidden @min-[50rem]:inline" } as const;
 
-/** A sliding highlight that moves on the compositor: it takes its new place and size at once, then plays from where
-    it was by transform alone (translate and scale from its top left), so it glides at full frame rate even while the
-    page under it renders. Interrupted mid-move, it carries on from where it is. */
-export function useFlip(el: { current: HTMLElement | null }, b: { x?: number; y?: number; w?: number; h?: number } | null | undefined) {
-  const last = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
-  const x = b?.x ?? 0, y = b?.y ?? 0, w = b?.w ?? 1, h = b?.h ?? 1;
-  useLayoutEffect(() => {
-    const e = el.current;
-    if (!e || !b) return;
-    let p = last.current;
-    last.current = { x, y, w, h };
-    if (!p || (p.x === x && p.y === y && p.w === w && p.h === h) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    if (e.getAnimations().length) {
-      const m = new DOMMatrix(getComputedStyle(e).transform);
-      p = { x: m.e, y: m.f, w: m.a * p.w, h: m.d * p.h };
-      e.getAnimations().forEach((a) => a.cancel());
-    }
-    e.animate([{ transform: `translate(${p.x}px, ${p.y}px) scale(${p.w / w}, ${p.h / h})` }, { transform: `translate(${x}px, ${y}px) scale(1, 1)` }], { duration: 240, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
-  }, [x, y, w, h]); // eslint-disable-line react-hooks/exhaustive-deps
-}
+/** A mark (an underline under the pick, the fill behind where you are) placed where it belongs. It used to glide there;
+    the design system has no motion on controls, so it's placed at once. Kept as the one place a mark is positioned. */
+export function useFlip(_el: { current: HTMLElement | null }, _b: { x?: number; y?: number; w?: number; h?: number } | null | undefined) {}
 
-/** A choice of a few: the options as plain words, the picked one in ink with a short underline that glides to it.
+/** A choice of a few: the options as plain words, the picked one in ink with a short underline under it.
     No buttons, no well (the design system's "options"). Arrow keys move. Icon options can hide their words. */
 export function Segmented<T extends string | number>({
   value,
@@ -159,7 +142,7 @@ export function Segmented<T extends string | number>({
   hideLabels?: keyof typeof HIDE_BELOW;
   tipSide?: "top" | "bottom";
 }) {
-  // the underline slides to the picked option, measured from the word it sits under
+  // the underline sits under the picked option, measured from the word it sits under
   const box = useRef<HTMLDivElement>(null);
   const [mark, setMark] = useState<{ x: number; w: number } | null>(null);
   useLayoutEffect(() => {
@@ -310,7 +293,7 @@ export function IconButton({
         disabled={disabled}
         onClick={onClick}
         popoverTarget={popover}
-        className={`press grid shrink-0 place-items-center transition-colors duration-150 disabled:pointer-events-none disabled:opacity-35 ${box} ${active ? "bg-selected text-fg" : "text-fg-2 hover:bg-hover hover:text-fg"} ${className}`}
+        className={`grid shrink-0 place-items-center transition-colors duration-150 disabled:pointer-events-none disabled:opacity-35 ${box} ${active ? "bg-selected text-fg" : "text-fg-2 hover:bg-hover hover:text-fg"} ${className}`}
       >
         {children}
       </button>
@@ -353,7 +336,7 @@ export function Button({
       disabled={disabled}
       popoverTarget={popover}
       aria-label={label}
-      className={`press inline-flex shrink-0 items-center justify-center whitespace-nowrap font-medium disabled:pointer-events-none disabled:opacity-45 ${sizing} ${LOOK[variant]} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap font-medium disabled:pointer-events-none disabled:opacity-45 ${sizing} ${LOOK[variant]} ${className}`}
     >
       {children}
     </button>
@@ -371,11 +354,11 @@ export function Switch({ on, onChange, label, id, labelledBy, size = "md" }: { o
       aria-label={labelledBy ? undefined : label}
       aria-labelledby={labelledBy}
       onClick={() => onChange(!on)}
-      className={`relative inline-flex shrink-0 items-center rounded-full p-0.5 shadow-[var(--in-well)] transition-colors duration-200 ${lg ? "h-7 w-12" : "h-[18px] w-8"} ${on ? "bg-accent" : "bg-control-off"}`}
+      className={`relative inline-flex shrink-0 items-center rounded-full p-0.5 transition-colors duration-150 ${lg ? "h-7 w-12" : "h-[18px] w-8"} ${on ? "bg-accent" : "bg-control-off"}`}
     >
       <span
         aria-hidden
-        className={`rounded-full shadow-[0_1px_2px_rgb(0_0_0/0.3),0_0_0_0.5px_rgb(0_0_0/0.08)] transition-transform duration-300 ease-[var(--ease-spring)] motion-reduce:transition-none ${lg ? "h-6 w-6" : "h-3.5 w-3.5"} ${on ? `bg-on-accent ${lg ? "translate-x-5" : "translate-x-3.5"}` : "bg-white"}`}
+        className={`rounded-full shadow-[0_1px_2px_rgb(0_0_0/0.3),0_0_0_0.5px_rgb(0_0_0/0.08)] transition-transform duration-150 ease-out motion-reduce:transition-none ${lg ? "h-6 w-6" : "h-3.5 w-3.5"} ${on ? `bg-on-accent ${lg ? "translate-x-5" : "translate-x-3.5"}` : "bg-white"}`}
       />
     </button>
   );
@@ -466,7 +449,7 @@ export function MenuItem({ icon: I, children, hint, onSelect, disabled, tone }: 
         closePopover(e.currentTarget);
         onSelect();
       }}
-      className="press flex w-full items-start gap-3 rounded-[10px] px-2.5 py-2 text-left transition-colors duration-100 hover:bg-surface-2 disabled:pointer-events-none disabled:opacity-45"
+      className="flex w-full items-start gap-3 rounded-[10px] px-2.5 py-2 text-left transition-colors duration-100 hover:bg-surface-2 disabled:pointer-events-none disabled:opacity-45"
     >
       {I && <I size={18} aria-hidden className="shrink-0 text-fg-2" style={tone ? { color: tone } : undefined} />}
       <span className="min-w-0">
@@ -700,7 +683,7 @@ export function Select({
                   aria-disabled={o.disabled || undefined}
                   disabled={o.disabled}
                   onClick={() => pick(o.value)}
-                  className={`press flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-body outline-none transition-colors duration-100 hover:bg-surface-2 focus-visible:bg-surface-2 disabled:opacity-40 ${on ? "font-medium text-fg" : "text-fg-2"}`}
+                  className={`flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-body outline-none transition-colors duration-100 hover:bg-surface-2 focus-visible:bg-surface-2 disabled:opacity-40 ${on ? "font-medium text-fg" : "text-fg-2"}`}
                 >
                   <span className="min-w-0 flex-1 truncate">{o.label}</span>
                   {on && <Check size={14} aria-hidden className="shrink-0 text-sel-ink" />}

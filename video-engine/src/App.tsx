@@ -1,14 +1,12 @@
 import { Suspense, lazy, startTransition, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { DialogHead } from "./Gloss";
-import { ArrowArcLeft, ArrowArcRight, ArrowLeft, BookOpen, ChatCircle, ClockCounterClockwise, Package, PencilSimpleLine, CaretUp, CaretDown, Cube, FrameCorners, FilmSlate, FilmStrip, PaintBrush, Tray, Sparkle, ArrowsClockwise, DotsThree, Flask, DownloadSimple, ImageSquare, Keyboard, Question, CornersOut, CornersIn, Moon, PaintBucket, SidebarSimple, SlidersHorizontal, Stack, Sun, X, ListChecks, Microphone } from "@phosphor-icons/react";
+import { Check, GearSix, House, Plus, BookOpen, ChatCircle, ClockCounterClockwise, Package, PencilSimpleLine, CaretUp, CaretDown, Cube, FrameCorners, FilmSlate, FilmStrip, PaintBrush, Tray, Sparkle, ArrowsClockwise, DotsThree, Flask, DownloadSimple, ImageSquare, Keyboard, Question, CornersOut, CornersIn, Moon, PaintBucket, SlidersHorizontal, Stack, Sun, X, ListChecks, Microphone } from "@phosphor-icons/react";
 import { ANIMS, byId, htmlUrl, withDefaults, type AnimMeta, type Values } from "./registry";
 import { DEVICES, type Device, type DeviceId, type Posture } from "./devices";
 import Inspector from "./Inspector";
-import { Button, Dialog, IconButton, Kbd, MenuItem, Popover, Segmented, Sheet, Switch, Tip, useMedia } from "./ui";
-import { FpsMeter } from "./studio/FpsMeter";
+import { Dialog, IconButton, Kbd, MenuItem, Popover, Segmented, Sheet, Switch, Tip, closePopover, useMedia } from "./ui";
 import { VoicePanel } from "./studio/VoicePanel";
 import { Versions, keepHistory, keptHistory } from "./studio/Versions";
-import { NoteEdit } from "./studio/NoteEdit";
 import { lookLayer } from "./studio/story";
 import { Checks, runCheck, type Fix } from "./studio/Checks";
 import { fillSlots } from "./studio/product";
@@ -19,10 +17,10 @@ import { reframe, type Focus } from "./studio/formats";
 import FOCUS from "./studio/lib/focus.json";
 import { ProductPage } from "./Product";
 import { kitCopy, type ProductKit } from "./studio/product";
-import { Back, BarBack, InBar, Sidebar, SPACES as PLACES, type Space } from "./shell";
+import { Back, InBar, Sidebar, SPACES as PLACES, type Space } from "./shell";
 import { RenderCard } from "./RenderCard";
 import { Loading } from "./Thinking";
-import { CreativesPage, FilmsPage } from "./Galleries";
+import { CreativesPage } from "./Galleries";
 import { ShadersPage } from "./shader/ShadersPage";
 import { barrelRoll, burstAt, rain, useKonami } from "./fun";
 import { Home } from "./Home";
@@ -35,6 +33,7 @@ import { serverMedia, submitJob, useExport, type ExportKind } from "./studio/exp
 import { brandFrom } from "./studio/brand";
 import { BrandDialog, StudioExport, StudioInspector, inspectorIcon, inspectorTitle } from "./studio/Studio";
 import { AnimPicker, BG, LayersPanel, TemplateDialog } from "./studio/Layers";
+import { AddDrawer, Drawer, EditorRail, TemplatesDrawer, TransitionsDrawer, type DrawerId } from "./studio/Drawers";
 import { MatchVideo } from "./studio/MatchVideo";
 import { SEEDS } from "./studio/lab/seeds";
 import { compileScript, scriptTemplate, toScript, validateScript, type ScriptShot, type TemplateScript } from "./studio/script";
@@ -343,15 +342,36 @@ export default function App() {
   // a tablet held upright: the stage gets the full width, and a panel under it holds the properties or the library
   const tablet = useMedia("(min-width: 768px) and (max-width: 1119.98px) and (orientation: portrait)");
   const [panelOpen, setPanelOpen] = useState(() => store.get("panelOpen", true));
-  // the Studio's layers panel: shown on a roomy window unless hidden, folded on a narrow one unless shown
+  // a roomy window: the Studio's drawer sits beside the stage (on a narrower one, over it)
   const roomy = useMedia("(min-width: 1280px)");
-  const [leftPanel, setLeftPanel] = useState<boolean | null>(null);
-  const studioLeft = leftPanel ?? roomy;
   // the sidebar: open or folded to its glyphs (null until you choose: then it follows the room and the place)
   const [sideCollapsed, setSideCollapsed] = useState<boolean | null>(() => store.get<boolean | null>("side", null));
   useEffect(() => {
     if (sideCollapsed != null) store.set("side", sideCollapsed);
   }, [sideCollapsed]);
+  // Export from the keyboard (Cmd/Ctrl E), wherever you are in the film editor
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "e") {
+        const pop = document.getElementById("export-pop");
+        if (!pop) return;
+        e.preventDefault();
+        try {
+          pop.togglePopover();
+        } catch {
+          /* not on screen */
+        }
+      }
+    };
+    addEventListener("keydown", k);
+    return () => removeEventListener("keydown", k);
+  }, []);
+  // the editor's drawer: which one is open beside its rail (remembered), or none
+  const [drawer, setDrawerState] = useState<DrawerId | null>(() => store.get<DrawerId | null>("drawer", "layers"));
+  const setDrawer = (d: DrawerId | null) => {
+    setDrawerState(d);
+    store.set("drawer", d);
+  };
   // focus: both side panels away, the stage as big as the window allows (Ctrl . toggles it)
   const [focus, setFocus] = useState(false);
   useEffect(() => {
@@ -1199,6 +1219,25 @@ export default function App() {
         }
         return urls;
       }}
+      previewScene={async (c, i, progress) => {
+        // the scene on its own, a moment either side of it: small, 30 fps, encoded fast
+        const at = c.scenes.slice(0, i).reduce((a, x) => a + x.duration, 0);
+        const size = SIZES.find((x) => x.id === c.size) ?? SIZES[0];
+        const k = 640 / Math.max(size.w, size.h);
+        const small = { w: Math.round(size.w * k), h: Math.round(size.h * k) };
+        const cfg = await renderConfig("video", c);
+        const start = Math.max(0, at - 0.25);
+        const jobId = await submitJob("video", { ...cfg, start, duration: Math.min(c.scenes[i].duration + 0.5, total(c) - start) }, small, 30, true);
+        for (;;) {
+          await new Promise((r) => setTimeout(r, 400));
+          const st = (await (await fetch(`/__studio/jobs/${jobId}`)).json()) as { state: string; frame?: number; total?: number; error?: string };
+          if (st.state === "error") throw new Error(st.error ?? "The render failed");
+          if (st.state === "done") break;
+          if (st.total && st.total > 1) progress?.(Math.min(0.97, (st.frame ?? 0) / st.total) * (st.state === "encoding" ? 1 : 0.95));
+        }
+        return `/__studio/jobs/${jobId}/file`;
+      }}
+      openDrawer={(d) => (setFocus(false), setDrawer(d))}
       offerUndo={(label, before) =>
         setUndo({
           label,
@@ -1235,7 +1274,7 @@ export default function App() {
         playing={playing}
         setPlaying={setPlaying}
         onAddScene={() => addToComp("scene")}
-        onAdd={addToComp}
+        onAdd={phone || tablet ? addToComp : undefined}
         compact={phone || short}
         framing={framing}
         onSize={fitComponent}
@@ -1474,7 +1513,7 @@ export default function App() {
 
   /* ---------------- the island: Home, Product, Films, Creatives, and the Lab on this machine ---------------- */
   // the gallery an editor belongs to: where its way back goes, and which place the island lights
-  const home: Space = canvasOn ? "creatives" : "films";
+  const home: Space = canvasOn ? "creatives" : "home";
   const at: Space = space === "work" ? home : space;
   // straight there: a View Transition has to snapshot the page first (Home's live phone and sky took ~800 ms), so the
   // pages bring their own entrance instead (the title and cards rise in)
@@ -1506,7 +1545,7 @@ export default function App() {
       >
         Direct a film
       </MenuItem>
-      <MenuItem icon={FilmSlate} tone="var(--k-scene)" hint="Launch, feature, demo, brand, social." onSelect={() => go("films")}>
+      <MenuItem icon={FilmSlate} tone="var(--k-scene)" hint="Launch, feature, demo, brand, social." onSelect={() => (edit("films"), setTemplates(true))}>
         Film from a template
       </MenuItem>
       <MenuItem
@@ -1536,15 +1575,7 @@ export default function App() {
   // you: the theme, tips, shortcuts, the lab's settings
   const meMenu = (
     <div className="w-[268px] p-1.5">
-      <div className="flex items-center gap-2.5 px-2.5 pb-2.5 pt-2">
-        <span aria-hidden className="grid h-8 w-8 place-items-center rounded-full text-[13px] font-semibold text-white" style={{ background: "conic-gradient(from 210deg at 35% 35%, var(--brand-1), var(--brand-2), var(--brand-3), var(--brand-1))" }}>
-          S
-        </span>
-        <span>
-          <span className="block text-body font-medium">Syed</span>
-          <span className="block text-caption text-fg-3">Video Engine</span>
-        </span>
-      </div>
+      <p className="px-2.5 pb-1.5 pt-1.5 text-micro font-medium text-fg-3">Settings</p>
       <div className="mx-1 mb-1 flex items-center justify-between rounded-lg px-1.5 py-1">
         <span className="text-body text-fg-2">Theme</span>
         <Segmented
@@ -1609,43 +1640,19 @@ export default function App() {
         <Home
           product={comp.brand?.name || anim.brand || anim.name}
           anim={anim.id}
-          overrides={overrides}
           dark={dark}
           accent={accents[0] ?? comp.brand?.accent}
           film={studioComp}
           lab={lab.state ? { films: lab.state.films ?? 0, ideas: lab.state.pending } : null}
+          labOn={LAB}
           onStudio={() => edit("films")}
           onCanvas={() => edit("creatives")}
-          onArtist={() => {
-            edit("films");
-            setArtistOpen(true);
-          }}
-          onTemplates={() => {
-            edit("films");
-            setTemplates(true);
-          }}
           onFilm={(t) => {
             edit("films");
             void applyTemplate(t);
           }}
-          onAllFilms={() => go("films")}
-          onCreative={(kind) => {
-            if (kind === undefined) return go("creatives");
-            setCreateKind(kind);
-            edit("creatives");
-          }}
-          onComponent={(aid) => {
-            openAnim(aid);
-            edit("films");
-          }}
-          onComponents={() => pickAnim("Your product's screen", openAnim)}
           onProduct={() => go("product")}
           onReview={() => setReviewOpen(true)}
-          onLab={(tab) => openLab(tab)}
-          onSettings={() => openLab("settings")}
-          recent={recentAnims}
-          labOn={LAB}
-          onSearch={(q) => setPalette({ q })}
         />
         {overlays}
       </>,
@@ -1681,26 +1688,6 @@ export default function App() {
     );
   // the galleries: browse, then open full-screen
   const product = comp.brand?.name || anim.brand || anim.name;
-  if (rail && space === "films")
-    return withRail(
-      <>
-        <FilmsPage
-          product={product}
-          anim={anim.id}
-          dark={dark}
-          accent={accents[0] ?? comp.brand?.accent}
-          templates={TEMPLATES.filter((t) => t.category)}
-          film={studioComp}
-          waiting={lab.state?.films ?? 0}
-          onContinue={() => edit("films")}
-          onTemplate={(t) => (edit("films"), void applyTemplate(t))}
-          onArtist={() => (edit("films"), setArtistOpen(true))}
-          onReview={() => setReviewOpen(true)}
-          onSwitch={() => pickAnim("Your product's screen", openAnim)}
-        />
-        {overlays}
-      </>,
-    );
   // a shader video, full frame at the back of the scene you're on, then the film to see it in
   if (space === "shaders")
     return withRail(
@@ -1770,7 +1757,7 @@ export default function App() {
               aria-haspopup="dialog"
               aria-expanded={on}
               onClick={b.open}
-              className={`press flex h-[58px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 ${on ? "bg-surface-2 text-fg" : "text-fg-2 hover:bg-surface-2"}`}
+              className={`flex h-[58px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 ${on ? "bg-surface-2 text-fg" : "text-fg-2 hover:bg-surface-2"}`}
             >
               <b.icon size={20} aria-hidden weight={b.id === "export" ? "bold" : "regular"} />
               <span className="text-caption font-medium leading-4 text-fg">{b.label}</span>
@@ -1789,7 +1776,7 @@ export default function App() {
               onClick={() => pickAnim("Your product's screen", openAnim)}
               aria-haspopup="dialog"
               aria-label={`${anim.name} is on the devices. Choose another screen`}
-              className="press flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2"
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2"
             >
               <span className="min-w-0">
                 <span className="flex items-center gap-1 text-ui font-semibold">
@@ -1846,36 +1833,74 @@ export default function App() {
       onClick={() => pickAnim("Your product's screen", openAnim)}
       aria-haspopup="dialog"
       aria-label={`${anim.name} is on the devices. Choose another screen`}
-      className="press flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-body hover:bg-hover"
+      className="flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-body hover:bg-hover"
     >
       <span className="truncate font-medium">{anim.name}</span>
       <CaretDown size={11} weight="bold" aria-hidden className="shrink-0 text-fg-3" />
     </button>
   );
+  const sizeName = SIZES.find((x) => x.id === comp.size)?.name ?? comp.size.replace("x", ":");
   const exportBtn = (
     <>
-      <FpsMeter comp={comp} playing={playing} />
-      <IconButton label="Voice and words" onClick={() => setVoiceOpen(true)}>
-        <Microphone size={17} />
+      <Tip label="The film's size">
+        <button type="button" className="bar-pick" popoverTarget="film-size">
+          {sizeName}
+          <CaretDown size={11} weight="bold" aria-hidden className="text-fg-3" />
+        </button>
+      </Tip>
+      <Popover id="film-size" align="end" label="The film's size">
+        <div className="w-[280px] p-1.5">
+          {SIZES.map((z) => (
+            <MenuItem
+              key={z.id}
+              icon={z.id === comp.size ? Check : undefined}
+              hint={z.hint}
+              onSelect={() => {
+                setComp((c) => ({ ...c, size: z.id }));
+                closePopover(document.getElementById("film-size"));
+              }}
+            >
+              {z.name}
+            </MenuItem>
+          ))}
+        </div>
+      </Popover>
+      <Versions comp={comp} onRestore={(c, name) => (setComp(() => c), setCsel({ scene: c.scenes[0].id }), say(`Back to “${name}” (Undo takes you back)`))} />
+      <IconButton label="Film settings" tipAlign="end" popover="film-settings">
+        <GearSix size={17} />
       </IconButton>
-
+      <Popover id="film-settings" align="end" label="Film settings">
+        <div className="w-[280px] p-1.5">
+          <MenuItem icon={ListChecks} hint="Frames, motion and words: what to fix before it's out." onSelect={() => (closePopover(document.getElementById("film-settings")), setCheckOpen(true))}>
+            Check the film
+          </MenuItem>
+          <MenuItem icon={Microphone} hint="A voiceover and captions from the film's words." onSelect={() => (closePopover(document.getElementById("film-settings")), setVoiceOpen(true))}>
+            Voice and words
+          </MenuItem>
+          <MenuItem icon={focus ? CornersIn : CornersOut} hint={`${MOD} .`} onSelect={() => (closePopover(document.getElementById("film-settings")), setFocus(!focus))}>
+            {focus ? "Show the panels" : "Focus: hide the panels"}
+          </MenuItem>
+          <div className="mx-2 my-1 border-t" />
+          <MenuItem icon={dark ? Sun : Moon} onSelect={flipTheme}>
+            {dark ? "Light theme" : "Dark theme"}
+          </MenuItem>
+          <MenuItem icon={Keyboard} onSelect={() => (closePopover(document.getElementById("film-settings")), setHelp(true))}>
+            Keyboard shortcuts
+          </MenuItem>
+        </div>
+      </Popover>
       <FloatingPanel open={voiceOpen} title="Voice and words" onClose={() => setVoiceOpen(false)} width={380}>
         <VoicePanel comp={comp} setComp={setComp} />
       </FloatingPanel>
-
-      <Button onClick={() => setCheckOpen(true)}>
-        <ListChecks size={14} aria-hidden />
-        Check
-      </Button>
-
       <FloatingPanel open={checkOpen} title="Check the film" onClose={() => setCheckOpen(false)} width={380}>
         <Checks config={() => renderConfig("video")} size={SIZES.find((x) => x.id === comp.size) ?? SIZES[0]} scenes={comp.scenes.map((x) => x.name)} onScene={(i) => comp.scenes[i] && setCsel({ scene: comp.scenes[i].id })} onFix={applyFix} />
       </FloatingPanel>
-
-      <Button variant="primary" popover="export-pop">
-        <DownloadSimple size={14} weight="bold" aria-hidden />
-        {exporter.state.phase === "working" ? (exporter.state.total > 1 ? `${Math.round((exporter.state.done / exporter.state.total) * 100)}%` : "Rendering…") : "Export"}
-      </Button>
+      <Tip label="Export the film" kbd={`${MOD}E`} align="end">
+        <button type="button" className="btn-bright ml-1" popoverTarget="export-pop">
+          <DownloadSimple size={14} weight="bold" aria-hidden />
+          {exporter.state.phase === "working" ? (exporter.state.total > 1 ? `${Math.round((exporter.state.done / exporter.state.total) * 100)}%` : "Rendering…") : "Export"}
+        </button>
+      </Tip>
       <Popover id="export-pop" align="end" label="Export">
         {studioExport}
       </Popover>
@@ -1927,7 +1952,7 @@ export default function App() {
                 </div>
               </div>
             ) : (
-              <button type="button" onClick={() => setPanelOpen(true)} className="press flex h-12 items-center gap-2.5 px-4 text-left">
+              <button type="button" onClick={() => setPanelOpen(true)} className="flex h-12 items-center gap-2.5 px-4 text-left">
                 <Stack size={16} aria-hidden className="text-fg-2" />
                 <span className="text-body font-semibold">Layers and settings</span>
                 <span className="truncate text-caption text-fg-3">{inspectTitle}</span>
@@ -1940,64 +1965,70 @@ export default function App() {
     );
   }
 
-  // the layers beside the film, unless hidden or focused
-  const sideShown = !focus && studioLeft;
+  // the drawer beside the rail, unless focused
+  const drawerShown = !focus && drawer !== null;
+  const filmName = `${comp.brand?.name || anim.brand || anim.name}`;
   const desk = (
     <div className="flex h-full min-w-0 flex-1 flex-col bg-app">
       <a href="#inspector" className="skip-link">
         Skip to inspector
       </a>
-      {/* the editor's bar, full width on the ground: the way back and what's open (left), what you do with it (right) */}
-      <header className="editor-bar @container">
-        <div className="flex h-10 min-w-0 items-center gap-0.5 justify-self-start">
-          <BarBack />
-          <IconButton label={sideShown ? "Hide the panel" : "Show the panel"} expanded={sideShown} onClick={() => (setFocus(false), setLeftPanel(!sideShown))}>
-            <SidebarSimple size={17} />
+      {/* the editor's bar, on the ground: Home and the film that's open as tabs (left); its size, history, settings
+          and Export (right) */}
+      <header className="editor-bar two @container">
+        <div className="flex min-w-0 items-center gap-1">
+          <nav aria-label="Open" className="ed-tabs">
+            {back && (
+              <button type="button" onClick={back.go} className="ed-tab">
+                <House aria-hidden />
+                <span className="t">{back.label}</span>
+              </button>
+            )}
+            <Tip label={`${anim.name} is on the devices. Choose another screen`}>
+              <button type="button" aria-current="page" onClick={() => pickAnim("Your product's screen", openAnim)} className="ed-tab">
+                <FilmSlate aria-hidden />
+                <span className="t">{filmName}</span>
+                <CaretDown size={11} weight="bold" aria-hidden className="text-fg-3" />
+              </button>
+            </Tip>
+          </nav>
+          <IconButton label="A new film from a template" onClick={() => setTemplates(true)}>
+            <Plus size={16} />
           </IconButton>
-          {crumbs}
+          {rail ? (
+            <span className="ml-2 hidden truncate text-caption tabular-nums text-fg-3 @min-[56rem]:block">
+              {comp.scenes.length} {comp.scenes.length === 1 ? "scene" : "scenes"} · {total(comp).toFixed(1)} s
+            </span>
+          ) : (
+            <span className="ml-2">{viewSwitch}</span>
+          )}
         </div>
-        {rail ? (
-          <span className="hidden truncate text-caption tabular-nums text-fg-3 @min-[52rem]:block">
-            {comp.scenes.length} {comp.scenes.length === 1 ? "scene" : "scenes"} · {total(comp).toFixed(1)} s · {comp.size.replace("x", ":")}
-          </span>
-        ) : (
-          viewSwitch
-        )}
-        <div className="flex min-w-0 items-center justify-end gap-1">
-          <IconButton label="Undo" kbd={`${MOD} Z`} disabled={!past.current.length} onClick={undoStep}>
-            <ArrowArcLeft size={17} />
-          </IconButton>
-          <IconButton label="Redo" kbd={`${MOD} Shift Z`} disabled={!future.current.length} onClick={redoStep}>
-            <ArrowArcRight size={17} />
-          </IconButton>
-          <Versions comp={comp} onRestore={(c, name) => (setComp(() => c), setCsel({ scene: c.scenes[0].id }), say(`Back to “${name}” (Undo takes you back)`))} />
-          <NoteEdit
-            comp={comp}
-            onApply={(s, note) => {
-              // compiled with each film's values as they are now: only what the note asked for changes
-              const values = Object.fromEntries(comp.scenes.flatMap((sc) => sc.layers).flatMap((l) => (l.kind === "component" && l.values ? [[l.anim, l.values] as const] : [])));
-              const made = compileScript(s, { device: shown, posture, anim: id, copy: copy ?? SAMPLE_COPY, brand: comp.brand, accent: accents[0] ?? comp.brand?.accent, values });
-              setComp((c) => ({ ...c, scenes: made.scenes }));
-              setCsel({ scene: made.scenes[0].id });
-              say(`Changed: “${note}” (Undo takes it back)`);
-            }}
-          />
-          <IconButton label={focus ? "Show the panels" : "Focus: hide the panels"} kbd="Ctrl ." active={focus} onClick={() => setFocus(!focus)} tipAlign="end">
-            {focus ? <CornersIn size={17} /> : <CornersOut size={17} />}
-          </IconButton>
-          <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-line-strong" />
-          {exportBtn}
-        </div>
+        <div className="flex min-w-0 items-center justify-end gap-1">{exportBtn}</div>
       </header>
-      {/* the panel, the stage and the inspector: three tones side by side, no rules between them */}
-      <div className="flex min-h-0 flex-1">
-        {sideShown && <aside className="flex w-[300px] shrink-0 overflow-hidden">{layersPanel(undefined, false, rail ? null : appFoot)}</aside>}
-        <main aria-label="Stage" className="stage-ground relative flex min-w-0 flex-1 flex-col">
+      {/* the rail on the ground, then the drawer, the stage with its timeline, and the inspector as panels */}
+      <div className="ed-body relative">
+        {!focus && <EditorRail open={drawerShown ? drawer : null} onOpen={setDrawer} onArtist={() => setArtistOpen(true)} />}
+        {drawerShown && drawer && (
+          <Drawer id={drawer} over={!roomy} onClose={() => setDrawer(null)} width={drawer === "templates" || drawer === "transitions" ? 320 : 296}>
+            {drawer === "layers" ? (
+              <LayersPanel bare comp={comp} setComp={setComp} sel={csel} setSel={setCsel} onAdd={addToComp} onTemplates={() => setTemplates(true)} undo={undo ?? undefined} />
+            ) : drawer === "add" ? (
+              <AddDrawer onAdd={addToComp} />
+            ) : drawer === "templates" ? (
+              <TemplatesDrawer product={filmName} accent={accents[0] ?? comp.brand?.accent} onPick={(t) => void applyTemplate(t)} />
+            ) : drawer === "transitions" ? (
+              <TransitionsDrawer comp={comp} sel={csel} setComp={setComp} />
+            ) : (
+              <KitPanel onUse={(item) => takeKit(item)} onReferences={() => openLab("references")} />
+            )}
+          </Drawer>
+        )}
+        <main aria-label="Stage" className={`ed-centre relative ${focus ? "pl-2" : ""}`}>
           {surface}
           {/* while the film is made, the canvas says which scene and what the engine is up to in it */}
           {exporter.state.phase === "working" && exporter.state.line && (
-            <div role="status" aria-live="polite" className="pointer-events-none absolute inset-x-0 bottom-5 flex justify-center px-4">
-              <p className="max-w-[60ch] rounded-full bg-[color-mix(in_srgb,var(--surface-1)_88%,transparent)] px-4 py-2 text-body text-fg shadow-[0_8px_30px_-12px_rgba(0,0,0,0.5)] backdrop-blur-md">
+            <div role="status" aria-live="polite" className="pointer-events-none absolute inset-x-0 top-4 flex justify-center px-4">
+              <p className="max-w-[60ch] rounded-lg bg-[color-mix(in_srgb,var(--bg-raised)_92%,transparent)] px-3.5 py-2 text-body text-fg shadow-[var(--shadow-3)]">
                 <span className="text-fg-3 tabular-nums">Scene {(exporter.state.scene ?? 0) + 1} of {exporter.state.scenes}</span>
                 <span className="mx-2 text-fg-3">·</span>
                 {exporter.state.line}
@@ -2006,7 +2037,7 @@ export default function App() {
           )}
         </main>
         {!focus && (
-          <Inspector title={inspectTitle} icon={inspectorIcon(comp, csel)}>
+          <Inspector floating title={inspectTitle} icon={inspectorIcon(comp, csel)}>
             {studioInspector(false)}
           </Inspector>
         )}

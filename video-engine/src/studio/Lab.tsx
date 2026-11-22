@@ -171,7 +171,7 @@ export function LabNotice({ state, onReview, onDismiss }: { state: LabState | nu
   const night = state.lastResult?.trigger === "nightly"
   return (
     <div role="status" className="notice panel fixed bottom-4 right-4 z-[85] w-[min(340px,calc(100vw-24px))] overflow-hidden rounded-[22px] p-5 shadow-[var(--in-hi),var(--sh-lg)]">
-      <button type="button" aria-label="Dismiss" onClick={onDismiss} className="press absolute right-3 top-3 grid h-7 w-7 place-items-center rounded-lg text-fg-3 transition-colors duration-150 hover:bg-surface-2 hover:text-fg">
+      <button type="button" aria-label="Dismiss" onClick={onDismiss} className="absolute right-3 top-3 grid h-7 w-7 place-items-center rounded-lg text-fg-3 transition-colors duration-150 hover:bg-surface-2 hover:text-fg">
         <X size={14} aria-hidden />
       </button>
       <Gloss icon={Flask} tone="light" size={52} />
@@ -183,10 +183,10 @@ export function LabNotice({ state, onReview, onDismiss }: { state: LabState | nu
       </p>
       <p className="mt-1.5 text-body text-fg-3">The AI studied launch films and wrote these. Nothing joins the gallery until you approve it, and it asks why.</p>
       <div className="mt-5 flex items-center gap-2">
-        <button type="button" onClick={onReview} className="press btn btn-ink h-9 rounded-full px-5 text-body font-medium">
+        <button type="button" onClick={onReview} className="btn btn-ink h-9 rounded-full px-5 text-body font-medium">
           Review them
         </button>
-        <button type="button" onClick={onDismiss} className="press h-9 rounded-full px-4 text-body font-medium text-fg-2 transition-colors duration-150 hover:bg-surface-2 hover:text-fg">
+        <button type="button" onClick={onDismiss} className="h-9 rounded-full px-4 text-body font-medium text-fg-2 transition-colors duration-150 hover:bg-surface-2 hover:text-fg">
           Maybe later
         </button>
       </div>
@@ -302,7 +302,7 @@ export function LabDialog({
             type="button"
             aria-current={on ? "page" : undefined}
             onClick={() => setTab(t.value)}
-            className={`press flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium transition-[color,background-color] duration-150 ${on ? "bg-selected text-fg" : "text-fg-2 hover:bg-hover hover:text-fg"}`}
+            className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium transition-[color,background-color] duration-150 ${on ? "bg-selected text-fg" : "text-fg-2 hover:bg-hover hover:text-fg"}`}
           >
             <t.icon size={17} aria-hidden className={`shrink-0 ${on ? "text-fg" : "text-fg-3"}`} />
             <span className="mr-auto truncate">{t.label}</span>
@@ -429,7 +429,7 @@ function Inbox({ proposals, scripts, reload, onPreview, onChanged, setTab, state
               type="button"
               onClick={() => setSel(p.id)}
               aria-current={sel?.id === p.id}
-              className={`press w-full rounded-lg px-2.5 py-2 text-left ${sel?.id === p.id ? "bg-surface-2" : "hover:bg-surface-2"}`}
+              className={`w-full rounded-lg px-2.5 py-2 text-left ${sel?.id === p.id ? "bg-surface-2" : "hover:bg-surface-2"}`}
             >
               <span className="flex items-baseline justify-between gap-2">
                 <span className="truncate text-body font-medium">{p.script.name}</span>
@@ -1013,7 +1013,7 @@ function Settings({ state, setState, reload }: { state: LabState | null; setStat
           <span className="mt-1.5 block text-caption text-fg-3">
             Kept in .env.local on this machine (git ignores it); the page never sees it.
             {state.key && (
-              <button type="button" onClick={() => void save({ key: "" }, "key")} className="press ml-1.5 font-medium text-fg-2 underline decoration-fg-3 underline-offset-4">
+              <button type="button" onClick={() => void save({ key: "" }, "key")} className="ml-1.5 font-medium text-fg-2 underline decoration-fg-3 underline-offset-4">
                 Remove it
               </button>
             )}

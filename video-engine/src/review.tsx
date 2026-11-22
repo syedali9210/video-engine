@@ -127,7 +127,7 @@ function ReviewPage() {
           ))}
         </div>
         <div className="mt-3 flex items-center gap-3">
-          <button type="button" onClick={toggle} aria-label={playing ? "Pause" : "Play"} className="press grid h-8 w-8 shrink-0 place-items-center rounded-md text-fg hover:bg-surface-2">
+          <button type="button" onClick={toggle} aria-label={playing ? "Pause" : "Play"} className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-fg hover:bg-surface-2">
             {playing ? <Pause size={16} /> : <Play size={16} />}
           </button>
           <div className="relative flex-1">
@@ -155,7 +155,7 @@ function ReviewPage() {
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="What should change?" aria-label="Your note" className="block w-full resize-none rounded-md bg-surface-2 px-2.5 py-2 text-body text-fg outline-none placeholder:text-fg-3 focus:shadow-[0_0_0_1px_var(--sel)]" />
           <div className="flex gap-2">
             <input value={by} onChange={(e) => setBy(e.target.value)} placeholder="Your name" aria-label="Your name" className="h-8 min-w-0 flex-1 rounded-md bg-surface-2 px-2.5 text-body text-fg outline-none placeholder:text-fg-3 focus:shadow-[0_0_0_1px_var(--sel)]" />
-            <button type="submit" disabled={!text.trim()} className="press h-8 rounded-md bg-fg px-3 text-body font-medium text-surface disabled:opacity-40">
+            <button type="submit" disabled={!text.trim()} className="h-8 rounded-md bg-fg px-3 text-body font-medium text-surface disabled:opacity-40">
               Leave it
             </button>
           </div>
@@ -170,7 +170,7 @@ function ReviewPage() {
                 </span>
                 <span className={`mt-0.5 block whitespace-pre-wrap text-body text-fg ${c.done ? "line-through" : ""}`}>{c.text}</span>
               </button>
-              <button type="button" aria-pressed={!!c.done} aria-label={c.done ? "Open it again" : "Mark it done"} title={c.done ? "Open it again" : "Mark it done"} onClick={() => void call("/resolve", { comment: c.id, done: !c.done }).then(setReview, (e: Error) => setError(e.message))} className={`press grid h-7 w-7 shrink-0 place-items-center rounded-md ${c.done ? "text-good-ink" : "text-fg-3 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}>
+              <button type="button" aria-pressed={!!c.done} aria-label={c.done ? "Open it again" : "Mark it done"} title={c.done ? "Open it again" : "Mark it done"} onClick={() => void call("/resolve", { comment: c.id, done: !c.done }).then(setReview, (e: Error) => setError(e.message))} className={`grid h-7 w-7 shrink-0 place-items-center rounded-md ${c.done ? "text-good-ink" : "text-fg-3 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"}`}>
                 <Check size={15} />
               </button>
             </li>

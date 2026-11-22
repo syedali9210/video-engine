@@ -212,7 +212,7 @@ function Body({ node: n, set, look }: { node: DeviceNode; set: Props["set"]; loo
     <Section title="Finish" aside={n.case ? "in a case" : FINISHES[n.device].find((f) => f.id === n.finish?.id)?.name}>
       <div role="radiogroup" aria-label="Finish" className="flex flex-wrap gap-2">
         {FINISHES[n.device].map((f) => (
-          <button key={f.id} type="button" role="radio" aria-checked={!n.case && n.finish?.id === f.id} title={f.name} onClick={() => set({ finish: finishPatch(n.device, f.id), case: undefined } as Partial<CNode>)} className={`press h-7 w-7 rounded-full ${ring(!n.case && n.finish?.id === f.id)}`} style={{ background: `linear-gradient(135deg, ${f.metal} 0 48%, ${f.back} 52% 100%)` }}>
+          <button key={f.id} type="button" role="radio" aria-checked={!n.case && n.finish?.id === f.id} title={f.name} onClick={() => set({ finish: finishPatch(n.device, f.id), case: undefined } as Partial<CNode>)} className={`h-7 w-7 rounded-full ${ring(!n.case && n.finish?.id === f.id)}`} style={{ background: `linear-gradient(135deg, ${f.metal} 0 48%, ${f.back} 52% 100%)` }}>
             <span className="sr-only">{f.name}</span>
           </button>
         ))}
@@ -248,7 +248,7 @@ function Turn3D({ node: n, set, view }: { node: DeviceNode; set: Props["set"]; v
     <Section title="Turn in 3D" aside={r.x || r.y || rot ? `X ${Math.round(r.x)}° · Y ${Math.round(r.y)}° · Z ${Math.round(rot)}°` : undefined}>
       <div role="group" aria-label="Turns" className="grid grid-cols-3 gap-1">
         {TURNS.map((t) => (
-          <button key={t.label} type="button" onClick={() => to(t.x, t.y)} aria-pressed={r.x === t.x && r.y === t.y} className={`press h-7 rounded-md text-caption font-medium ${r.x === t.x && r.y === t.y ? "k-tint k-ink" : "text-fg-2 hover:bg-surface-2"}`} style={{ "--k": "var(--k-device)" } as React.CSSProperties}>
+          <button key={t.label} type="button" onClick={() => to(t.x, t.y)} aria-pressed={r.x === t.x && r.y === t.y} className={`h-7 rounded-md text-caption font-medium ${r.x === t.x && r.y === t.y ? "k-tint k-ink" : "text-fg-2 hover:bg-surface-2"}`} style={{ "--k": "var(--k-device)" } as React.CSSProperties}>
             {t.label}
           </button>
         ))}
@@ -376,7 +376,7 @@ function Design({ doc, view, node: n, set, pick, arrange, remove, look }: Props 
           <Row label="Colour" htmlFor="cv-color">
             <span className="flex items-center gap-2">
               {n.color && (
-                <button type="button" onClick={() => set({ color: "" })} className="press text-caption font-medium text-fg-3 hover:text-fg">
+                <button type="button" onClick={() => set({ color: "" })} className="text-caption font-medium text-fg-3 hover:text-fg">
                   Auto
                 </button>
               )}
@@ -403,7 +403,7 @@ function Design({ doc, view, node: n, set, pick, arrange, remove, look }: Props 
                 ]}
               />
               <TitleAnimFields id={`cv-${n.id}`} a={n.animation} put={(p) => set({ animation: { ...n.animation!, ...p } })} />
-              <button type="button" onClick={() => set({ animation: undefined })} className="press pl-2.5 text-caption font-medium text-fg-2 underline decoration-fg-3 underline-offset-4 hover:text-fg">
+              <button type="button" onClick={() => set({ animation: undefined })} className="pl-2.5 text-caption font-medium text-fg-2 underline decoration-fg-3 underline-offset-4 hover:text-fg">
                 No animation
               </button>
             </div>
@@ -466,7 +466,7 @@ function Design({ doc, view, node: n, set, pick, arrange, remove, look }: Props 
           title="Effect"
           aside={
             <>
-              <button type="button" popoverTarget="cv-fx-presets" className="press rounded text-caption font-medium text-fg-2 hover:text-fg">
+              <button type="button" popoverTarget="cv-fx-presets" className="rounded text-caption font-medium text-fg-2 hover:text-fg">
                 Start from…
               </button>
               <Popover id="cv-fx-presets" align="end" label="Start from an effect">

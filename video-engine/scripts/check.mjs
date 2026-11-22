@@ -1077,4 +1077,30 @@ function Nav() { return <nav><a href="/">Home</a><a href="/t">Traces</a></nav> }
   assert.ok(ts[1] === "snap" && ts[2] === "snap" && ts[3] !== "snap", ts.join());
 }
 
+// a retake: one scene drawn again on its own, held to its gates, never the take it replaces, the rest left alone
+{
+  const { retake, takeOf } = await import("../src/studio/steer.ts");
+  const { fitted, SOFT_MORPH } = await import("../src/studio/flow.ts");
+  const W = (text, ground) => ({ kind: "words", text, dur: 1, ground });
+  const films = [
+    { name: "Acme", accent: "#3d5afe", pace: SOFT_MORPH, motion: "soft", scenes: [W("Meet what's next.", { tone: "field", variant: "diagonal" }), { kind: "brand", name: "Acme", dur: 1, ground: { tone: "white" } }, W("Made to move", { tone: "dark" }), { kind: "cards", cards: [{ lines: ["Built in motion"] }, { lines: ["Every state"] }], dur: 1, ground: { tone: "dark" } }, { kind: "end", lead: "Try", tail: "it now", swap: ["with", "Acme"], name: "Acme", dur: 1, ground: { tone: "field", variant: "diagonal" } }] },
+    // the deconstruct style's end has one way to arrive and nothing behind it: its retake switches the cut instead
+    { name: "Deco", accent: "#0030c0", pace: SOFT_MORPH, motion: "deconstruct", scenes: [{ kind: "engine", engine: "geometry", words: ["Meet what's next."], dur: 1, ground: { tone: "light" } }, { kind: "engine", engine: "geometry", reveal: ["meet", "Deco"], dur: 1, ground: { tone: "light" } }, { kind: "brand", name: "Deco", dur: 1, ground: { tone: "white" } }, { kind: "end", lead: "Try", tail: "it", swap: ["with", "Deco"], name: "Deco", dur: 1, ground: { tone: "field", variant: "diagonal" } }] },
+  ];
+  for (const plan of films) {
+    const f = fitted(plan);
+    for (let i = 0; i < f.scenes.length; i++) {
+      const r = retake(f, i);
+      assert.notEqual(r.now.print, r.was.print, `${plan.name} scene ${i + 1}: a retake is never the same take`);
+      assert.ok(r.passes, `${plan.name} scene ${i + 1}: ${r.here.map((x) => x.text).join("; ")}`);
+      assert.ok(r.changed.length > 0);
+      f.scenes.forEach((s, k) => k === i || assert.deepEqual({ ...r.flow.scenes[k], dur: 0 }, { ...s, dur: 0 }, `${plan.name}: scene ${k + 1} left alone`));
+    }
+    // a second retake differs from the first, and from where it started
+    const a = retake(f, 1);
+    const b = retake(a.flow, 1);
+    assert.ok(b.now.print !== a.now.print && b.now.print !== takeOf(f, 1).print);
+  }
+}
+
 console.log("check: ok");

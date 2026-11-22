@@ -463,6 +463,8 @@ export type Template = {
   size?: Comp["size"]
   /** the kind of film (refs.ts CATEGORIES.film): product launch, feature launch, demo… */
   category?: string
+  /** made by the generator (flowTemplates.ts): one per motion style, one per engine */
+  group?: "motion" | "engine"
 }
 
 /** Lines to draw a template with before the copy writer has read the component. */

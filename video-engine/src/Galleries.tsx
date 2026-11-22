@@ -1,12 +1,10 @@
-// The galleries: Films and Creatives as pages you browse before you edit. Each opens with a big title and one
+// The galleries: Creatives as a page you browse before you edit (the films' templates are on Home). Each opens with a big title and one
 // line, then the thing you'd continue, then everything by category (one row of pills), each drawn as itself, big.
 // Picking one opens it full-screen in its editor.
 import { useMemo, useState, type ReactNode } from "react"
-import { ArrowUpRight, PaintBrush, Plus, Tray } from "@phosphor-icons/react"
+import { Plus } from "@phosphor-icons/react"
 import { ANIMS, type Values } from "./registry"
 import { CATEGORIES } from "./refs"
-import { total, type Comp, type Template } from "./studio/comp"
-import { CompPoster, FilmPoster } from "./FilmPoster"
 import { Page, PageSection, PageTitle, Pills } from "./shell"
 import { COMPOSITIONS, type Composition, type CreateCtx } from "./canvas/create"
 import { SMART } from "./canvas/smart"
@@ -18,35 +16,31 @@ import { Empty } from "./States"
 
 /* ---------------- the pieces every gallery shares ---------------- */
 
-/** A card: the work big (its own picture), its name, one line. One link; it opens the thing. */
-export function Card({ onClick, shot, title, meta, badge, i = 0 }: { onClick: () => void; shot: ReactNode; title: string; meta?: ReactNode; badge?: ReactNode; i?: number }) {
+/** A card: the work itself, its name, one line. One button; it opens the thing. */
+export function Card({ onClick, shot, title, meta, badge }: { onClick: () => void; shot: ReactNode; title: string; meta?: ReactNode; badge?: ReactNode; i?: number }) {
   return (
-    <li className="rise-in min-w-0" style={{ animationDelay: `${Math.min(i, 11) * 24}ms` }}>
-      <button type="button" onClick={onClick} className="card group block w-full text-left">
+    <li className="min-w-0">
+      <button type="button" onClick={onClick} className="card block">
         <span className="card-shot">
           {shot}
-          {badge && <span className="absolute left-3 top-3">{badge}</span>}
-          <span aria-hidden className="card-open">
-            <ArrowUpRight size={16} />
-          </span>
+          {badge && <span className="absolute left-2.5 top-2.5 z-[1]">{badge}</span>}
         </span>
-        <span className="mt-3 block truncate text-ui font-medium">{title}</span>
-        {meta && <span className="mt-0.5 block truncate text-body text-fg-3">{meta}</span>}
+        <span className="poster-name">{title}</span>
+        {meta && <span className="poster-meta">{meta}</span>}
       </button>
     </li>
   )
 }
 
-export const Grid = ({ children, cols = 4 }: { children: ReactNode; cols?: 3 | 4 }) => <ul className={`grid grid-cols-2 gap-x-6 gap-y-9 ${cols === 3 ? "lg:grid-cols-3" : "md:grid-cols-3 xl:grid-cols-4"}`}>{children}</ul>
+export const Grid = ({ children }: { children: ReactNode; cols?: 3 | 4 }) => <ul className="poster-grid">{children}</ul>
 
 /** A small label on a card's picture: what's open now. */
-export const Tag = ({ children }: { children: ReactNode }) => <span className="rounded-full bg-black/55 px-2.5 py-1 text-caption font-medium text-white backdrop-blur-md">{children}</span>
+export const Tag = ({ children }: { children: ReactNode }) => <span className="rounded-md bg-black/55 px-2 py-0.5 text-[11.5px] font-medium text-white">{children}</span>
 
-/** The search over a gallery: filled, with its glyph. */
 /** Primary and secondary page actions: pill buttons, ink and quiet. */
 export function Act({ ink, icon: I, children, onClick }: { ink?: boolean; icon?: typeof Plus; children: ReactNode; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className={`press btn flex h-9 items-center gap-2 rounded-lg px-3.5 text-body font-medium ${ink ? "btn-ink" : "btn-2"}`}>
+    <button type="button" onClick={onClick} className={`btn flex h-9 items-center gap-2 rounded-lg px-3.5 text-body font-medium ${ink ? "btn-ink" : "btn-2"}`}>
       {I && <I size={16} aria-hidden />}
       {children}
     </button>
@@ -56,7 +50,7 @@ export function Act({ ink, icon: I, children, onClick }: { ink?: boolean; icon?:
 /** "For Coins & Notes": whose films and creatives these are, with its still; a click switches. */
 function ForProduct({ product, anim, dark, onSwitch }: { product: string; anim: string; dark: boolean; onSwitch: () => void }) {
   return (
-    <button type="button" onClick={onSwitch} className="press group -ml-1 inline-flex items-center gap-2 rounded-full py-1 pl-1 pr-2.5 text-body text-fg-2 transition-colors duration-150 hover:bg-hover hover:text-fg">
+    <button type="button" onClick={onSwitch} className="group -ml-1 inline-flex items-center gap-2 rounded-full py-1 pl-1 pr-2.5 text-body text-fg-2 transition-colors duration-150 hover:bg-hover hover:text-fg">
       <img src={`/thumbs/${anim}-${dark ? "dark" : "light"}.webp`} alt="" className="h-6 w-6 rounded-full object-cover" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
       For <span className="font-medium text-fg">{product}</span>
       <span aria-hidden className="text-fg-3 transition-colors group-hover:text-fg-2">· Switch</span>
@@ -64,66 +58,18 @@ function ForProduct({ product, anim, dark, onSwitch }: { product: string; anim: 
   )
 }
 
-/** The thing you were working on, to go back to: the work big on the left, its name and the way in beside it. */
+/** The thing you were working on, to go back to: the work on the left, its name and the way in beside it. */
 function Continue({ shot, title, meta, action, onClick }: { shot: ReactNode; title: string; meta: string; action: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="card group grid w-full items-center gap-6 text-left sm:grid-cols-[minmax(0,420px)_1fr] sm:gap-10">
+    <button type="button" onClick={onClick} className="card grid w-full items-center gap-6 text-left sm:grid-cols-[minmax(0,420px)_1fr] sm:gap-10">
       <span className="card-shot">{shot}</span>
       <span className="min-w-0">
         <span className="block text-caption font-medium text-fg-3">Continue</span>
         <span className="mt-1.5 block truncate text-section font-semibold tracking-[-0.02em]">{title}</span>
         <span className="mt-1 block truncate text-body text-fg-3">{meta}</span>
-        <span className="btn btn-ink mt-5 inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-body font-medium">
-          {action}
-          <ArrowUpRight size={14} aria-hidden className="transition-transform duration-200 ease-[var(--ease-out)] group-hover:-translate-y-0.5 group-hover:translate-x-0.5 motion-reduce:transition-none" />
-        </span>
+        <span className="btn btn-ink mt-5 inline-flex h-8 items-center rounded-lg px-3.5 text-body font-medium">{action}</span>
       </span>
     </button>
-  )
-}
-
-/* ---------------- Films: continue yours, or start from a template ---------------- */
-
-export function FilmsPage(p: { product: string; anim: string; dark: boolean; accent?: string; templates: Template[]; film: Comp; waiting: number; onContinue: () => void; onTemplate: (t: Template) => void; onArtist: () => void; onReview: () => void; onSwitch: () => void }) {
-  const [cat, setCat] = useState("all")
-  const kinds = CATEGORIES.film.filter((c) => p.templates.some((t) => t.category === c.id))
-  const shown = p.templates.filter((t) => cat === "all" || t.category === cat)
-  return (
-    <Page label="Films">
-      <PageTitle
-        eyebrow={<ForProduct product={p.product} anim={p.anim} dark={p.dark} onSwitch={p.onSwitch} />}
-        title="Films"
-        sub={`Launch films of ${p.product}, with the product live on every screen. Let the Artist direct one, or start from a template.`}
-        actions={
-          <>
-            {p.waiting > 0 && (
-              <Act icon={Tray} onClick={p.onReview}>
-                {p.waiting} to review
-              </Act>
-            )}
-            <Act ink icon={PaintBrush} onClick={p.onArtist}>
-              Direct a film
-            </Act>
-          </>
-        }
-      />
-      <div className="mt-12">
-        <Continue
-          onClick={p.onContinue}
-          title={`${p.product}, your film`}
-          meta={`${p.film.scenes.length} ${p.film.scenes.length === 1 ? "scene" : "scenes"} · ${total(p.film).toFixed(1)} s · ${p.film.size.replace("x", ":")}`}
-          action="Open in the Studio"
-          shot={<CompPoster bare comp={p.film} product={p.product} accent={p.accent} still={p.anim} />}
-        />
-      </div>
-      <PageSection className="mt-16" title="Start from a template" count={p.templates.length} aside={<Pills label="Kinds of film" value={cat} onChange={setCat} options={[{ value: "all", label: "All", count: p.templates.length }, ...kinds.map((c) => ({ value: c.id, label: c.name, count: p.templates.filter((t) => t.category === c.id).length }))]} />}>
-        <Grid cols={3}>
-          {shown.map((t, i) => (
-            <Card key={t.id} i={i} onClick={() => p.onTemplate(t)} title={t.name} meta={`${CATEGORIES.film.find((c) => c.id === t.category)?.name ?? "Film"} · ${t.scenes === 1 ? "1 scene" : `${t.scenes} scenes`}`} shot={<FilmPoster bare t={t} product={p.product} accent={p.accent} />} />
-          ))}
-        </Grid>
-      </PageSection>
-    </Page>
   )
 }
 

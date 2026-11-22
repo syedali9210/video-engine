@@ -29,16 +29,16 @@ export function CaseSwatches({ value, set, extra }: { value?: string; set: (c: s
   const custom = !!value && !cases.some((x) => x.c === value)
   return (
     <div role="radiogroup" aria-label="Case" className="flex flex-wrap items-center gap-2">
-      <button type="button" role="radio" aria-checked={!value} onClick={() => set(undefined)} className={`press grid h-7 w-7 place-items-center rounded-full bg-surface-2 text-fg-3 ${ring(!value)}`} title="No case">
+      <button type="button" role="radio" aria-checked={!value} onClick={() => set(undefined)} className={`grid h-7 w-7 place-items-center rounded-full bg-surface-2 text-fg-3 ${ring(!value)}`} title="No case">
         <Prohibit size={15} aria-hidden />
         <span className="sr-only">No case</span>
       </button>
       {cases.map((x) => (
-        <button key={x.c} type="button" role="radio" aria-checked={value === x.c} title={`${x.name} case`} onClick={() => set(x.c)} className={`press h-7 w-7 rounded-full ${ring(value === x.c)}`} style={{ background: x.c }}>
+        <button key={x.c} type="button" role="radio" aria-checked={value === x.c} title={`${x.name} case`} onClick={() => set(x.c)} className={`h-7 w-7 rounded-full ${ring(value === x.c)}`} style={{ background: x.c }}>
           <span className="sr-only">{x.name} case</span>
         </button>
       ))}
-      <label className={`press relative grid h-7 w-7 cursor-pointer place-items-center rounded-full text-fg-3 hover:text-fg ${custom ? ring(true) : "shadow-[inset_0_0_0_1px_var(--line-strong)]"}`} style={custom ? { background: value } : undefined} title="Another colour">
+      <label className={`relative grid h-7 w-7 cursor-pointer place-items-center rounded-full text-fg-3 hover:text-fg ${custom ? ring(true) : "shadow-[inset_0_0_0_1px_var(--line-strong)]"}`} style={custom ? { background: value } : undefined} title="Another colour">
         {!custom && <Plus size={13} aria-hidden />}
         <input type="color" aria-label="A case in another colour" value={value ?? "#8b9b7c"} onChange={(e) => set(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
       </label>
@@ -55,7 +55,7 @@ export function LookSwatch({ look, device = "iphone", inCase, on, onPick, label 
       onClick={onPick}
       aria-pressed={on}
       title={HARMONIES.find((h) => h.id === look.harmony)?.hint}
-      className={`press group relative block w-full overflow-hidden rounded-md text-left ${on ? "shadow-[0_0_0_2px_var(--sel)]" : "shadow-[0_0_0_1px_var(--line)] hover:shadow-[0_0_0_1px_var(--line-strong)]"}`}
+      className={`group relative block w-full overflow-hidden rounded-md text-left ${on ? "shadow-[0_0_0_2px_var(--sel)]" : "shadow-[0_0_0_1px_var(--line)] hover:shadow-[0_0_0_1px_var(--line-strong)]"}`}
     >
       <span
         aria-hidden
@@ -105,7 +105,7 @@ export function LookPicker({
   const [seed, setSeed] = useState(current?.seed ?? 0)
   const looks = useMemo(() => looksFor(anchor, seed), [anchor, seed])
   const chip = (c: string, label: string) => (
-    <button key={c} type="button" onClick={() => setAnchor(c)} aria-pressed={anchor === c} title={label} className={`press h-6 w-6 rounded-full ${anchor === c ? "shadow-[0_0_0_2px_var(--surface),0_0_0_3.5px_var(--sel)]" : "shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]"}`} style={{ background: c }}>
+    <button key={c} type="button" onClick={() => setAnchor(c)} aria-pressed={anchor === c} title={label} className={`h-6 w-6 rounded-full ${anchor === c ? "shadow-[0_0_0_2px_var(--surface),0_0_0_3.5px_var(--sel)]" : "shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]"}`} style={{ background: c }}>
       <span className="sr-only">{label}</span>
     </button>
   )
@@ -115,7 +115,7 @@ export function LookPicker({
         <span className="text-caption text-fg-3">Match to</span>
         {found.map((c, i) => chip(c, i === 0 ? `The screen's accent, ${c}` : `From the screen, ${c}`))}
         {!found.includes(anchor) && chip(anchor, `Picked, ${anchor}`)}
-        <label className="press relative grid h-6 w-6 cursor-pointer place-items-center rounded-full text-fg-3 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg" title="Another colour">
+        <label className="relative grid h-6 w-6 cursor-pointer place-items-center rounded-full text-fg-3 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg" title="Another colour">
           <Plus size={12} aria-hidden />
           <input type="color" aria-label="Match to another colour" value={anchor} onChange={(e) => setAnchor(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
         </label>
@@ -131,7 +131,7 @@ export function LookPicker({
                 // cancelled
               }
             }}
-            className="press grid h-6 w-6 place-items-center rounded-full text-fg-3 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg"
+            className="grid h-6 w-6 place-items-center rounded-full text-fg-3 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg"
           >
             <Eyedropper size={12} aria-hidden />
             <span className="sr-only">Pick a colour off the screen</span>

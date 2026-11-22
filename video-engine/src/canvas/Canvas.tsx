@@ -1064,7 +1064,7 @@ export function CanvasWorkspace({ dark, anim, overrides, switcher, compact, say,
                 )
               })}
             </ul>
-            <button type="button" onClick={() => setSel([])} aria-pressed={!sel.length} className={`press flex h-12 shrink-0 items-center gap-2.5 border-t px-4 text-left ${!sel.length ? "bg-sel/15" : "hover:bg-surface-2"}`}>
+            <button type="button" onClick={() => setSel([])} aria-pressed={!sel.length} className={`flex h-12 shrink-0 items-center gap-2.5 border-t px-4 text-left ${!sel.length ? "bg-sel/15" : "hover:bg-surface-2"}`}>
               <span aria-hidden className="h-5 w-5 shrink-0 rounded shadow-[inset_0_0_0_1px_rgb(0_0_0/0.14)]" style={{ background: bake(doc).frame.fill }} />
               <span className="min-w-0 flex-1">
                 <span className="block text-body font-medium">Frame</span>
@@ -1085,7 +1085,7 @@ export function CanvasWorkspace({ dark, anim, overrides, switcher, compact, say,
                   draggable
                   onDragStart={(e) => e.dataTransfer.setData("application/x-canvas", JSON.stringify({ kind: "device", id: d.id }))}
                   onClick={() => addAt({ kind: "device", id: d.id }, { x: f.w / 2, y: f.h / 2 })}
-                  className="press flex h-16 cursor-grab flex-col items-center justify-center gap-1 rounded-lg text-caption text-fg-2 hover:bg-surface-2 active:cursor-grabbing"
+                  className="flex h-16 cursor-grab flex-col items-center justify-center gap-1 rounded-lg text-caption text-fg-2 hover:bg-surface-2 active:cursor-grabbing"
                 >
                   <d.icon size={20} aria-hidden className="text-k-device" />
                   {d.name}
@@ -1112,7 +1112,7 @@ export function CanvasWorkspace({ dark, anim, overrides, switcher, compact, say,
                     const c = roomFor(n.w, n.h)
                     add({ ...n, x: Math.round(c.x - n.w / 2), y: Math.round(c.y - n.h / 2) } as CNode)
                   }}
-                  className="press h-9 rounded-md text-caption font-medium text-fg-2 hover:bg-surface-2 hover:text-fg"
+                  className="h-9 rounded-md text-caption font-medium text-fg-2 hover:bg-surface-2 hover:text-fg"
                 >
                   {label}
                 </button>
@@ -1136,7 +1136,7 @@ export function CanvasWorkspace({ dark, anim, overrides, switcher, compact, say,
                     onDragStart={(e) => e.dataTransfer.setData("application/x-canvas", JSON.stringify({ kind: "component", id: a.id }))}
                     onClick={() => addAt({ kind: "component", id: a.id }, { x: f.w / 2, y: f.h / 2 }, true)}
                     title={a.name}
-                    className="press block w-full cursor-grab text-left active:cursor-grabbing"
+                    className="block w-full cursor-grab text-left active:cursor-grabbing"
                   >
                     <span className="block aspect-[4/3] overflow-hidden rounded-md bg-canvas shadow-[0_0_0_1px_var(--line)]">
                       <img src={`/thumbs/${a.id}-${dark ? "dark" : "light"}.webp`} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover" onError={(e) => (e.currentTarget.style.display = "none")} />
@@ -1409,7 +1409,7 @@ export function CanvasWorkspace({ dark, anim, overrides, switcher, compact, say,
                       </div>
                     </Popover>
                     <span aria-hidden className="dock-sep" />
-                    <button type="button" onClick={fit} title="Fit (Shift 1)" className="press h-8 min-w-[52px] rounded-md px-2 text-caption font-medium tabular-nums text-fg-2 hover:bg-surface-2 hover:text-fg">
+                    <button type="button" onClick={fit} title="Fit (Shift 1)" className="h-8 min-w-[52px] rounded-md px-2 text-caption font-medium tabular-nums text-fg-2 hover:bg-surface-2 hover:text-fg">
                       {Math.round(vp.zoom * 100)}%
                     </button>
                   </div>
@@ -1663,7 +1663,7 @@ function ExportPanel({ doc, onOpen }: { doc: CanvasDoc; onOpen: (d: CanvasDoc) =
           <ArrowSquareOut size={14} aria-hidden />
           Open
         </Button>
-        <label className="press ml-auto inline-flex h-7 cursor-pointer items-center rounded-md px-2 text-caption font-medium text-fg-2 hover:bg-surface-2 hover:text-fg">
+        <label className="ml-auto inline-flex h-7 cursor-pointer items-center rounded-md px-2 text-caption font-medium text-fg-2 hover:bg-surface-2 hover:text-fg">
           Open a JSON…
           <input
             type="file"

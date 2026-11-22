@@ -80,7 +80,7 @@ const DEVICE_TILES: { id: DeviceId; label: string; icon: Icon }[] = [
 // a choice among several: a soft chip in a recessed well, the picked one lit and raised (the pills' and switches' look)
 // a tile that can be picked (a device in its place, a device kind): the picked one on a soft fill, the rest bare words
 const ring = (on: boolean) => (on ? "bg-selected text-fg" : "text-fg-3 hover:bg-hover hover:text-fg")
-const swatch = (on: boolean) => (on ? "outline-[1.5px] outline-offset-2 outline-fg outline" : "hover:scale-[1.06]")
+const swatch = (on: boolean) => (on ? "outline-[1.5px] outline-offset-2 outline-fg outline" : "hover:outline hover:outline-1 hover:outline-offset-2 hover:outline-[var(--border-3)]")
 const POSTURES: { value: Posture; label: string }[] = [
   { value: "folded", label: "Folded" },
   { value: "half", label: "Half open" },
@@ -126,14 +126,14 @@ export function Section({ title, aside, children, fold = false }: { title: strin
     <section aria-label={title} className="insp-section break-inside-avoid px-4 [.cols_&]:shadow-none">
       <div className="flex min-h-11 items-center justify-between gap-2">
         <h3 className="min-w-0 flex-1">
-          <button type="button" aria-expanded={open} onClick={toggle} className="press group -ml-1 flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-left text-[12.5px] font-semibold text-fg-2 transition-colors duration-150 hover:text-fg">
+          <button type="button" aria-expanded={open} onClick={toggle} className="group -ml-1 flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-left text-[12.5px] font-semibold text-fg-2 transition-colors duration-150 hover:text-fg">
             <span className="truncate">{title}</span>
             <CaretRight size={10} weight="bold" aria-hidden className={`shrink-0 text-fg-3 opacity-0 transition-[transform,opacity] duration-150 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none ${open ? "rotate-90" : "opacity-100"}`} />
           </button>
         </h3>
         {aside && <span className="flex shrink-0 items-center text-caption text-fg-3">{aside}</span>}
       </div>
-      {open && <div className="rise-in space-y-1.5 pb-5">{children}</div>}
+      {open && <div className="space-y-1.5 pb-5">{children}</div>}
     </section>
   )
 }
@@ -143,7 +143,7 @@ export function More({ label, children, open: start = false }: { label: string; 
   const [open, setOpen] = useState(start)
   return (
     <div className="mt-2.5">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press flex items-center gap-1.5 rounded text-caption font-medium text-fg-3 hover:text-fg">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex items-center gap-1.5 rounded text-caption font-medium text-fg-3 hover:text-fg">
         <CaretRight size={10} weight="bold" aria-hidden className={`transition-transform duration-150 ease-out ${open ? "rotate-90" : ""}`} />
         {label}
       </button>
@@ -184,13 +184,13 @@ export function Choices<T extends string>({ label, value, options, set, cols = 4
           tabIndex={o.id === value ? 0 : -1}
           title={o.hint}
           onClick={() => set(o.id)}
-          className="press choice pointer-coarse:h-10"
+          className="choice pointer-coarse:h-10"
         >
           <span className="truncate">{o.name}</span>
         </button>
       ))}
       {show && options.length > show + 1 && (
-        <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="press choice choice-more pointer-coarse:h-10">
+        <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="choice choice-more pointer-coarse:h-10">
           {all ? "Fewer" : `${options.length - list.length} more`}
         </button>
       )}
@@ -227,16 +227,16 @@ function ColourRow({ label, value, auto, set }: { label: string; value: string; 
     <Row label={label}>
       <span className="flex items-center gap-1">
         {value && (
-          <button type="button" onClick={() => set("")} className="press rounded px-1.5 text-caption text-fg-3 hover:text-fg">
+          <button type="button" onClick={() => set("")} className="rounded px-1.5 text-caption text-fg-3 hover:text-fg">
             Auto
           </button>
         )}
         {canPick && (
-          <button type="button" title="Pick a colour from the screen" aria-label="Pick a colour from the screen" onClick={() => pickColour().then((c) => c && set(c))} className="press grid h-7 w-7 place-items-center rounded-md text-fg-2 hover:bg-surface-2 hover:text-fg">
+          <button type="button" title="Pick a colour from the screen" aria-label="Pick a colour from the screen" onClick={() => pickColour().then((c) => c && set(c))} className="grid h-7 w-7 place-items-center rounded-md text-fg-2 hover:bg-surface-2 hover:text-fg">
             <Eyedropper size={15} />
           </button>
         )}
-        <label className="press relative h-7 w-7 cursor-pointer overflow-hidden rounded-md shadow-[inset_0_0_0_1px_rgb(0_0_0/0.14)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-fg" style={{ background: value || auto }}>
+        <label className="relative h-7 w-7 cursor-pointer overflow-hidden rounded-md shadow-[inset_0_0_0_1px_rgb(0_0_0/0.14)] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-fg" style={{ background: value || auto }}>
           <span className="sr-only">{label}: pick a colour</span>
           <input type="color" value={/^#[0-9a-f]{6}$/i.test(value) ? value : /^#[0-9a-f]{6}$/i.test(auto) ? auto : "#000000"} onChange={(e) => set(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
         </label>
@@ -280,6 +280,11 @@ export type InspectorCtx = {
   offerUndo?: (label: string, before: Comp) => void
   /** the cut into scene `i` rendered with each of these transitions (small, around the cut): the videos' addresses */
   previewCuts?: (i: number, ts: Transition[]) => Promise<string[]>
+  /** a scene of a film rendered on its own (small and quick, a moment either side): its video's address; `progress`
+      hears how far the render has got (0–1) */
+  previewScene?: (c: Comp, i: number, progress?: (f: number) => void) => Promise<string>
+  /** open one of the editor's drawers (the transitions, for the cut into the picked scene) */
+  openDrawer?: (d: "transitions" | "layers" | "add" | "templates" | "kit") => void
 }
 
 /** The transition designer: the cut into a scene rendered three ways, side by side, to pick from by eye. The three: the
@@ -320,7 +325,7 @@ function TryCuts({ x, scene, i }: { x: InspectorCtx; scene: Scene; i: number }) 
           {clips.map((c) => (
             <li key={c.t}>
               <video src={c.url} muted autoPlay loop playsInline className={`w-full rounded-md ${scene.transition === c.t ? "ring-2 ring-[var(--sel)]" : ""}`} />
-              <button type="button" onClick={() => x.setComp((cp) => ({ ...cp, scenes: cp.scenes.map((sc) => (sc.id === scene.id ? { ...sc, transition: c.t } : sc)) }))} className="press mt-1 block w-full rounded-md py-1 text-center text-caption capitalize hover:bg-surface-2">
+              <button type="button" onClick={() => x.setComp((cp) => ({ ...cp, scenes: cp.scenes.map((sc) => (sc.id === scene.id ? { ...sc, transition: c.t } : sc)) }))} className="mt-1 block w-full rounded-md py-1 text-center text-caption capitalize hover:bg-surface-2">
                 {c.t}
                 {c.t === called ? " · called for" : ""}
               </button>
@@ -488,12 +493,22 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
   const move = MOTIONS.find((m) => m.id === scene.move)
   // a scene of a film cut into scenes: its film is what's edited
   const cut = scene.layers.find((l): l is ComponentLayer => l.kind === "component" && l.from !== undefined && !l.hidden)
+  const generated = cut?.anim === "film-flow"
   return (
     <>
       <Section title="Scene" aside={`${i + 1} of ${comp.scenes.length} · ${total(comp).toFixed(1)}s in all`}>
         <Stack>
           <input aria-label="Scene name" value={scene.name} onChange={(e) => set({ name: e.target.value })} className={`${field} h-8 w-full px-2.5 text-body`} />
+          {generated ? (
+            <p className="flex items-baseline justify-between text-body">
+              <span className="text-fg-2">Length</span>
+              <span className="tabular-nums">
+                {scene.duration.toFixed(2)} s <span className="text-fg-3">· fitted to its animation</span>
+              </span>
+            </p>
+          ) : (
           <SliderField id="sc-len" label="Length" unit="s" min={0.3} max={60} step={0.1} value={scene.duration} def={4} set={(v) => x.setComp((c) => ({ ...c, scenes: c.scenes.map((s) => (s.id === scene.id ? retimed(s, v) : s)) }))} />
+          )}
           {/* a template's shot plays its own motion over the new length: slower to fill a longer scene, quicker in a shorter one */}
           {(() => {
             const film = scene.layers.find((l) => l.kind === "component" && l.from !== undefined && l.rate && Math.abs(l.rate - 1) > 0.01)
@@ -501,8 +516,8 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
           })()}
         </Stack>
         {/* a scene of a film the generator made: drawn again on its own, the cut into it from the transition engine */}
-        {cut?.anim === "film-flow" ? (
-          <FlowSceneTools cut={cut} setComp={x.setComp} />
+        {cut && generated ? (
+          <FlowSceneTools cut={cut} comp={comp} setComp={x.setComp} previewScene={x.previewScene} openCuts={x.openDrawer ? () => x.openDrawer!("transitions") : undefined} />
         ) : (
           i > 0 && (
             <>
@@ -514,7 +529,7 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
         )}
         {cut && (
           <>
-            <button type="button" onClick={() => x.setSel({ scene: scene.id, layer: cut.id })} className="press mt-3 flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-body font-medium shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-surface-2">
+            <button type="button" onClick={() => x.setSel({ scene: scene.id, layer: cut.id })} className="mt-3 flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-body font-medium shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-surface-2">
               Your words and screens
               <span className="text-caption font-normal text-fg-3">{byId(cut.anim)?.name}</span>
             </button>
@@ -523,6 +538,8 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
         )}
       </Section>
 
+      {!generated && (
+      <>
       <Section title="Devices" aside="matched in scale">
         <div className="grid grid-cols-3 gap-1">
           {SLOTS.map(({ value: slot, label }) => {
@@ -541,7 +558,7 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
                 <button
                   type="button"
                   popoverTarget={id}
-                  className={`press flex h-[68px] w-full flex-col items-center justify-center gap-1 rounded-lg text-caption transition-[color,background-color] duration-150 ${l ? ring(slot === "center") : "border border-dashed border-[var(--border-3)] text-fg-3 hover:bg-hover hover:text-fg"}`}
+                  className={`flex h-[68px] w-full flex-col items-center justify-center gap-1 rounded-lg text-caption transition-[color,background-color] duration-150 ${l ? ring(slot === "center") : "border border-dashed border-[var(--border-3)] text-fg-3 hover:bg-hover hover:text-fg"}`}
                 >
                   {T ? <T.icon size={20} aria-hidden /> : <Plus size={16} aria-hidden />}
                   <span className="font-medium">{T ? T.label : label}</span>
@@ -557,7 +574,7 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
                           putIn(slot, t.id)
                           closePopover(e.currentTarget)
                         }}
-                        className={`press flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-body hover:bg-surface-2 ${l?.device === t.id ? "font-medium" : ""}`}
+                        className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-body hover:bg-surface-2 ${l?.device === t.id ? "font-medium" : ""}`}
                       >
                         <t.icon size={16} aria-hidden className="text-fg-2" />
                         {DEVICES.find((d) => d.id === t.id)!.name}
@@ -570,7 +587,7 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
                           putIn(slot, null)
                           closePopover(e.currentTarget)
                         }}
-                        className="press mt-1 flex w-full items-center gap-2.5 rounded-md border-t px-2.5 py-2 text-body text-fg-2 hover:bg-surface-2"
+                        className="mt-1 flex w-full items-center gap-2.5 rounded-md border-t px-2.5 py-2 text-body text-fg-2 hover:bg-surface-2"
                       >
                         Leave empty
                       </button>
@@ -606,7 +623,7 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
         title="Camera"
         aside={
           moved ? (
-            <button type="button" onClick={() => setCam({ yaw: 0, elev: 0, zoom: 1, fov: null, pitch: undefined, roll: undefined })} className="press flex items-center gap-1 rounded text-caption font-medium text-fg-2 hover:text-fg">
+            <button type="button" onClick={() => setCam({ yaw: 0, elev: 0, zoom: 1, fov: null, pitch: undefined, roll: undefined })} className="flex items-center gap-1 rounded text-caption font-medium text-fg-2 hover:text-fg">
               <ArrowCounterClockwise size={12} aria-hidden /> Reset
             </button>
           ) : undefined
@@ -655,7 +672,7 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
               ["Turn and tilt", { yaw: 40, pitch: -20 }],
             ] as const
           ).map(([label, by]) => (
-            <button key={label} type="button" onClick={() => rotate(by)} className="press h-7 truncate rounded-md bg-subtle px-1 text-caption font-medium text-fg-2 hover:bg-hover hover:text-fg">
+            <button key={label} type="button" onClick={() => rotate(by)} className="h-7 truncate rounded-md bg-subtle px-1 text-caption font-medium text-fg-2 hover:bg-hover hover:text-fg">
               {label}
             </button>
           ))}
@@ -704,6 +721,8 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
         <FxFields fx={scene.fx ?? {}} set={(fx) => set({ fx: anyFx(fx) ? fx : undefined })} idp={`sfx-${scene.id}`} />
         <Hint>Over the finished shot, live screens included. They go on top of the effects every scene has (Background).</Hint>
       </Section>
+      </>
+      )}
     </>
   )
 }
@@ -723,7 +742,7 @@ function FlatCamera(x: InspectorCtx & { scene: Scene }) {
       fold
       aside={
         moved ? (
-          <button type="button" onClick={() => set(end ? { view2: undefined } : { view: undefined })} className="press flex items-center gap-1 rounded text-caption font-medium text-fg-2 hover:text-fg">
+          <button type="button" onClick={() => set(end ? { view2: undefined } : { view: undefined })} className="flex items-center gap-1 rounded text-caption font-medium text-fg-2 hover:text-fg">
             <ArrowCounterClockwise size={12} aria-hidden /> Reset
           </button>
         ) : end ? (
@@ -763,7 +782,7 @@ function SceneLookSection(x: InspectorCtx & { scene: Scene }) {
             aria-label={`This scene on ${b.name}`}
             title={b.name}
             onClick={() => set({ ...(scene.look ?? {}), fill: b.id })}
-            className={`press aspect-square rounded-md shadow-[inset_0_0_0_1px_rgb(0_0_0/0.1)] ${swatch(now.fill === b.id)}`}
+            className={`aspect-square rounded-md shadow-[inset_0_0_0_1px_rgb(0_0_0/0.1)] ${swatch(now.fill === b.id)}`}
             style={{ background: b.css }}
           />
         ))}
@@ -796,7 +815,7 @@ function SceneLookSection(x: InspectorCtx & { scene: Scene }) {
       <Hint keep>
         {own ? "Set by hand. " : `${now.why[0].toUpperCase()}${now.why.slice(1)}. `}
         {own ? (
-          <button type="button" onClick={() => set(undefined)} className="press font-medium text-fg underline decoration-fg-3 underline-offset-4">
+          <button type="button" onClick={() => set(undefined)} className="font-medium text-fg underline decoration-fg-3 underline-offset-4">
             {comp.auto ? "Let the director choose" : "Use the composition's"}
           </button>
         ) : comp.auto ? (
@@ -844,7 +863,7 @@ function DevicePanel(x: InspectorCtx & { scene: Scene; l: DeviceLayer }) {
               aria-checked={id === l.device}
               tabIndex={id === l.device ? 0 : -1}
               onClick={() => set({ device: id, finish: undefined })}
-              className={`press flex h-14 flex-col items-center justify-center gap-1 rounded-lg text-caption font-medium ${ring(id === l.device)}`}
+              className={`flex h-14 flex-col items-center justify-center gap-1 rounded-lg text-caption font-medium ${ring(id === l.device)}`}
             >
               <I size={18} aria-hidden />
               {label}
@@ -911,7 +930,7 @@ function DevicePanel(x: InspectorCtx & { scene: Scene; l: DeviceLayer }) {
               aria-label={f.name}
               title={f.name}
               onClick={() => set({ finish: f.id })}
-              className={`press h-7 w-7 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.14)] ${swatch(f.id === finish.id)}`}
+              className={`h-7 w-7 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.14)] ${swatch(f.id === finish.id)}`}
               style={{ background: `radial-gradient(circle at 32% 28%, #ffffff70, transparent 46%), linear-gradient(145deg, ${f.metal}, ${f.back})` }}
             />
           ))}
@@ -942,11 +961,11 @@ function DevicePanel(x: InspectorCtx & { scene: Scene; l: DeviceLayer }) {
               Whatever's open in the engine: <span className="text-fg-2">{x.liveName}</span>.
             </>
           ) : c.kind === "anim" ? (
-            <button type="button" onClick={() => x.pickAnim("Show on the screen", (id) => set({ content: { kind: "anim", id } }))} className="press font-medium text-fg underline decoration-fg-3 underline-offset-4">
+            <button type="button" onClick={() => x.pickAnim("Show on the screen", (id) => set({ content: { kind: "anim", id } }))} className="font-medium text-fg underline decoration-fg-3 underline-offset-4">
               {byId(c.id)?.name ?? c.id} · change
             </button>
           ) : (
-            <button type="button" onClick={() => x.pickImage((src, file) => set({ content: { kind: "image", src, name: file } }))} className="press font-medium text-fg underline decoration-fg-3 underline-offset-4">
+            <button type="button" onClick={() => x.pickImage((src, file) => set({ content: { kind: "image", src, name: file } }))} className="font-medium text-fg underline decoration-fg-3 underline-offset-4">
               {c.name} · replace
             </button>
           )}
@@ -988,7 +1007,7 @@ function ComponentPanel(x: InspectorCtx & { scene: Scene; l: ComponentLayer }) {
   return (
     <>
       <Section title="Component">
-        <button type="button" onClick={() => x.pickAnim("Pick a component", (id) => set({ anim: id }))} className="press flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-surface-2">
+        <button type="button" onClick={() => x.pickAnim("Pick a component", (id) => set({ anim: id }))} className="flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-surface-2">
           <img src={`/thumbs/${l.anim}-light.webp`} alt="" className="h-10 w-[54px] shrink-0 rounded-md object-cover shadow-[0_0_0_1px_var(--line)]" />
           <span className="min-w-0">
             <span className="block truncate text-body font-medium">{byId(l.anim)?.name ?? l.anim}</span>
@@ -1022,7 +1041,7 @@ function ComponentPanel(x: InspectorCtx & { scene: Scene; l: ComponentLayer }) {
           title="Content"
           aside={
             own ? (
-              <button type="button" onClick={() => setValues(undefined)} className="press flex items-center gap-1 rounded text-caption font-medium text-fg-2 hover:text-fg">
+              <button type="button" onClick={() => setValues(undefined)} className="flex items-center gap-1 rounded text-caption font-medium text-fg-2 hover:text-fg">
                 <ArrowCounterClockwise size={12} aria-hidden /> Reset {own}
               </button>
             ) : film ? (
@@ -1071,7 +1090,7 @@ function BreakdownPanel(x: InspectorCtx & { scene: Scene; l: BreakdownLayer }) {
   return (
     <>
       <Section title="Screen">
-        <button type="button" onClick={() => x.pickAnim("Take apart", (id) => set({ anim: id, names: undefined }))} className="press flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-surface-2">
+        <button type="button" onClick={() => x.pickAnim("Take apart", (id) => set({ anim: id, names: undefined }))} className="flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-surface-2">
           <img src={`/thumbs/${l.anim}-light.webp`} alt="" className="h-10 w-[54px] shrink-0 rounded-md object-cover shadow-[0_0_0_1px_var(--line)]" />
           <span className="min-w-0">
             <span className="block truncate text-body font-medium">{byId(l.anim)?.name ?? l.anim}</span>
@@ -1270,13 +1289,13 @@ function CopyLines(x: InspectorCtx & { pick: (t: string) => void; part: boolean 
       {lines.length > 0 && (
         <div className="flex flex-wrap gap-1.5 pb-2">
           {lines.map((t) => (
-            <button key={t} type="button" onClick={() => x.pick(t)} className="press max-w-full truncate rounded-full px-2.5 py-1 text-caption text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg">
+            <button key={t} type="button" onClick={() => x.pick(t)} className="max-w-full truncate rounded-full px-2.5 py-1 text-caption text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg">
               {t}
             </button>
           ))}
         </div>
       )}
-      <button type="button" disabled={x.writing} onClick={x.writeCopy} className="press flex items-center gap-1.5 text-caption font-medium text-fg-2 hover:text-fg disabled:opacity-60">
+      <button type="button" disabled={x.writing} onClick={x.writeCopy} className="flex items-center gap-1.5 text-caption font-medium text-fg-2 hover:text-fg disabled:opacity-60">
         <Sparkle size={13} aria-hidden />
         {x.writing ? "Reading the component…" : c ? `Write again${c.by === "claude" ? " (Claude)" : ""}` : "Write copy from the component"}
       </button>
@@ -1301,7 +1320,7 @@ function WordsSection({ comp, setComp, setSel }: Pick<InspectorCtx, "comp" | "se
       <div className="space-y-3">
         {scenes.map(({ s, words }) => (
           <div key={s.id} className="space-y-1.5">
-            <button type="button" onClick={() => setSel({ scene: s.id })} className="press block max-w-full truncate text-caption font-medium text-fg-3 hover:text-fg">
+            <button type="button" onClick={() => setSel({ scene: s.id })} className="block max-w-full truncate text-caption font-medium text-fg-3 hover:text-fg">
               {comp.scenes.indexOf(s) + 1} · {s.name}
             </button>
             {words.map((w) => (
@@ -1378,7 +1397,7 @@ function BackgroundPanel(x: InspectorCtx) {
             <>
               {" "}
               It has learned from {learned} of your picks.{" "}
-              <button type="button" onClick={() => (forget(), set({}))} className="press font-medium text-fg underline decoration-fg-3 underline-offset-4">
+              <button type="button" onClick={() => (forget(), set({}))} className="font-medium text-fg underline decoration-fg-3 underline-offset-4">
                 Forget them
               </button>
             </>
@@ -1430,7 +1449,7 @@ function BackgroundPanel(x: InspectorCtx) {
               draggable
               onDragStart={(e) => e.dataTransfer.setData("text/x-fill", b.id)}
               onClick={() => set({ fill: b.id })}
-              className={`press aspect-square rounded-md shadow-[inset_0_0_0_1px_rgb(0_0_0/0.1)] ${swatch(comp.fill === b.id)}`}
+              className={`aspect-square rounded-md shadow-[inset_0_0_0_1px_rgb(0_0_0/0.1)] ${swatch(comp.fill === b.id)}`}
               style={{ background: b.id === "transparent" ? CHECKER : b.css }}
             />
           ))}
@@ -1528,7 +1547,7 @@ export function BrandDialog({ open, onClose, brand, onUse }: { open: boolean; on
               setOver(false)
               void take([...e.dataTransfer.files])
             }}
-            className={`press flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-dashed px-4 py-6 text-center ${over ? "border-fg bg-surface-2" : "border-line-strong hover:bg-surface-2"}`}
+            className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-dashed px-4 py-6 text-center ${over ? "border-fg bg-surface-2" : "border-line-strong hover:bg-surface-2"}`}
           >
             <UploadSimple size={22} aria-hidden className="text-fg-2" />
             <span className="text-body font-medium">{busy ? "Reading…" : files.length ? files.join(", ") : "Drop files, or choose them"}</span>
@@ -1840,7 +1859,7 @@ export function StudioExport({ comp, set, scene, exporting, onExport, onWeb }: {
       )}
       <ExportStatus state={exporting} />
       {video && <FilmReview key={exporting.phase === "done" ? `done-${exporting.file}` : "idle"} comp={comp} done={exporting.phase === "done"} />}
-      <button type="button" onClick={onWeb} className="press mt-3 flex w-full items-center gap-2 rounded-md border-t pt-3 text-left text-caption text-fg-2 hover:text-fg">
+      <button type="button" onClick={onWeb} className="mt-3 flex w-full items-center gap-2 rounded-md border-t pt-3 text-left text-caption text-fg-2 hover:text-fg">
         <CursorClick size={15} aria-hidden className="shrink-0 text-k-motion" />
         <span className="flex-1">For a site: a page that plays by itself, on every screen</span>
         <span aria-hidden>→</span>
@@ -1862,7 +1881,7 @@ function Thumbs({ id }: { id: string }) {
   return (
     <div className="grid w-full grid-cols-3 gap-1.5">
       {list.map((x, i) => (
-        <a key={i} href={x.url} download={`thumbnail-${i + 1}.png`} title={`${x.t} s · download`} className="press block overflow-hidden rounded-md">
+        <a key={i} href={x.url} download={`thumbnail-${i + 1}.png`} title={`${x.t} s · download`} className="block overflow-hidden rounded-md">
           <img src={x.url} alt={`A still at ${x.t} s`} className="block max-h-32 w-full bg-black object-contain" />
         </a>
       ))}
@@ -1877,7 +1896,7 @@ function ShareReview({ id, name }: { id: string; name: string }) {
   const [busy, setBusy] = useState(false)
   if (link)
     return (
-      <a href={link} target="_blank" rel="noreferrer" title={link} className="press inline-flex h-7 items-center rounded-md px-2 text-caption text-sel-ink hover:bg-surface-2">
+      <a href={link} target="_blank" rel="noreferrer" title={link} className="inline-flex h-7 items-center rounded-md px-2 text-caption text-sel-ink hover:bg-surface-2">
         {copied ? "Review link copied · open it" : "Open the review link"}
       </a>
     )

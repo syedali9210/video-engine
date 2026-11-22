@@ -153,7 +153,7 @@ export function Checks({ config, size, scenes, onScene, onFix }: { config: () =>
                   <ul className="space-y-1">
                     {g.findings.slice(0, 12).map((f, i) => (
                       <li key={i}>
-                        <button type="button" disabled={f.scene === undefined} onClick={() => f.scene !== undefined && onScene(f.scene)} className="press flex w-full items-start gap-2 rounded-md px-1 py-0.5 text-left text-caption hover:bg-surface-2 disabled:hover:bg-transparent">
+                        <button type="button" disabled={f.scene === undefined} onClick={() => f.scene !== undefined && onScene(f.scene)} className="flex w-full items-start gap-2 rounded-md px-1 py-0.5 text-left text-caption hover:bg-surface-2 disabled:hover:bg-transparent">
                           <span aria-hidden className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${f.level === "error" ? "bg-bad-ink" : f.level === "warn" ? "bg-warn-ink" : "bg-fg-3"}`} />
                           <span className="text-fg-2">
                             {f.text}
@@ -178,7 +178,7 @@ export function Checks({ config, size, scenes, onScene, onFix }: { config: () =>
                   <ul className="mt-1.5 space-y-1">
                     {r.critic.notes.map((n, i) => (
                       <li key={i}>
-                        <button type="button" disabled={n.scene === undefined} onClick={() => n.scene !== undefined && onScene(n.scene)} className="press block w-full rounded-md px-1 py-0.5 text-left text-caption hover:bg-surface-2">
+                        <button type="button" disabled={n.scene === undefined} onClick={() => n.scene !== undefined && onScene(n.scene)} className="block w-full rounded-md px-1 py-0.5 text-left text-caption hover:bg-surface-2">
                           <span className="text-fg-2">{n.scene !== undefined && scenes[n.scene] ? `“${scenes[n.scene]}”: ` : ""}{n.problem}</span>
                           <span className="block text-fg-3">→ {n.fix}</span>
                         </button>
@@ -194,7 +194,7 @@ export function Checks({ config, size, scenes, onScene, onFix }: { config: () =>
               <h3 className="pb-1 text-caption font-medium text-fg-3">What it looked at</h3>
               <div className="grid grid-cols-3 gap-1">
                 {r.frames.map((f, i) => (
-                  <button key={i} type="button" onClick={() => onScene(f.scene)} title={`${scenes[f.scene] ?? ""} · ${f.t.toFixed(2)} s`} className="press overflow-hidden rounded">
+                  <button key={i} type="button" onClick={() => onScene(f.scene)} title={`${scenes[f.scene] ?? ""} · ${f.t.toFixed(2)} s`} className="overflow-hidden rounded">
                     <img src={`/__gates/${result.id}/frame/${i}`} alt="" loading="lazy" className="block w-full" />
                   </button>
                 ))}

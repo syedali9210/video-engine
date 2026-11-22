@@ -351,7 +351,7 @@ export function ProductPage({ templates, onMake, onPlan, onBatch, onOpenFilm }: 
               const bad = fit?.issues.filter((i) => i.level !== "info").length ?? 0
               return (
                 <li key={t.id}>
-                  <button type="button" onClick={() => setPick(pick === t.id ? null : t.id)} aria-expanded={pick === t.id} className={`press group block w-full overflow-hidden rounded-xl text-left shadow-[0_0_0_1px_var(--line)] ${pick === t.id ? "shadow-[0_0_0_2px_var(--fg)]" : ""}`}>
+                  <button type="button" onClick={() => setPick(pick === t.id ? null : t.id)} aria-expanded={pick === t.id} className={`group block w-full overflow-hidden rounded-xl text-left shadow-[0_0_0_1px_var(--line)] ${pick === t.id ? "shadow-[0_0_0_2px_var(--fg)]" : ""}`}>
                     <FilmPoster bare t={t} product={kit.words.name || kit.name} accent={kit.brand.accent} />
                     <span className="flex items-center justify-between gap-2 px-3 py-2.5">
                       <span className="truncate text-body font-medium">{t.name}</span>
@@ -363,7 +363,7 @@ export function ProductPage({ templates, onMake, onPlan, onBatch, onOpenFilm }: 
             })}
           </ul>
           {chosen && kit && (
-            <div className="rise-in mt-6 rounded-xl p-5 shadow-[0_0_0_1px_var(--line)]">
+            <div className="mt-6 rounded-xl p-5 shadow-[0_0_0_1px_var(--line)]">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h3 className="text-body font-semibold">{chosen.name}: the fit report</h3>

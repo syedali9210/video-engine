@@ -124,7 +124,7 @@ export function ReviewSheet({ open, onClose, films, taste, onPreview, onChanged,
             ["learned", "What it learned", ChartLineUp, 0],
           ] as const
         ).map(([id, label, I, n]) => (
-          <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)} className={`press relative flex flex-col items-center gap-1 rounded-lg py-2 text-[11px] font-medium transition-colors duration-150 ${tab === id ? "text-fg" : "text-fg-3 hover:text-fg"}`}>
+          <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)} className={`relative flex flex-col items-center gap-1 rounded-lg py-2 text-[11px] font-medium transition-colors duration-150 ${tab === id ? "text-fg" : "text-fg-3 hover:text-fg"}`}>
             <I size={20} aria-hidden />
             {label}
             {n > 0 && <span className="absolute right-[calc(50%-26px)] top-1 grid h-4 min-w-4 place-items-center rounded-full bg-fg px-1 text-[10px] font-semibold tabular-nums text-surface">{n}</span>}
@@ -168,7 +168,7 @@ function Films({ list, at, setAt, films, making, make, onPreview, onDecided }: {
           <div className="mt-4">
             <VerdictForm key={lead.id} f={lead} onDecided={onDecided} />
           </div>
-          <button type="button" onClick={() => onPreview(lead.script)} className="press mt-3 flex items-center gap-1.5 text-caption font-medium text-fg-2 hover:text-fg">
+          <button type="button" onClick={() => onPreview(lead.script)} className="mt-3 flex items-center gap-1.5 text-caption font-medium text-fg-2 hover:text-fg">
             <Play size={12} aria-hidden /> Open it in the Studio
           </button>
         </article>
@@ -188,7 +188,7 @@ function Timeline({ items, onPick }: { items: { id: string; date: string; title:
           {/* the line runs from this dot to the next */}
           {i < items.length - 1 && <span aria-hidden className="absolute bottom-0 left-[3px] top-3 w-px border-l border-dashed border-line-strong" />}
           <span aria-hidden className={`absolute left-0 top-[7px] h-[7px] w-[7px] rounded-full ${x.status ? "bg-fg-3" : "bg-fg"}`} />
-          <button type="button" onClick={() => onPick(x.id)} className="press group block w-full pb-5 text-left">
+          <button type="button" onClick={() => onPick(x.id)} className="group block w-full pb-5 text-left">
             <span className="flex items-center gap-2 text-micro font-medium tracking-[0.06em] text-fg-3">
               {x.date}
               {x.status && <span className="rounded-full bg-surface-2 px-1.5 py-px normal-case tracking-normal">{x.status}</span>}
@@ -258,7 +258,7 @@ function IdeaLead({ p, onPreview, onDecided }: { p: Idea; onPreview: (s: Templat
         </ul>
       )}
       {p.kind !== "effect" && (
-        <button type="button" onClick={() => onPreview(p.script)} className="press mt-3 flex items-center gap-1.5 text-caption font-medium text-fg-2 hover:text-fg">
+        <button type="button" onClick={() => onPreview(p.script)} className="mt-3 flex items-center gap-1.5 text-caption font-medium text-fg-2 hover:text-fg">
           <Play size={12} aria-hidden /> Preview in the Studio
         </button>
       )}

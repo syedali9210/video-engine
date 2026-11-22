@@ -29,7 +29,7 @@ export function GradientMaker({ accent, onMake, idp }: { accent: string; onMake:
   const shown = kind ?? "mesh"
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-expanded={open} className="press flex h-9 w-full items-center gap-2.5 rounded-lg bg-surface-2 pl-1.5 pr-2.5 text-left transition-colors duration-150 hover:bg-surface-3">
+      <button type="button" onClick={() => setOpen(true)} aria-expanded={open} className="flex h-9 w-full items-center gap-2.5 rounded-lg bg-surface-2 pl-1.5 pr-2.5 text-left transition-colors duration-150 hover:bg-surface-3">
         <span aria-hidden className="h-6 w-6 shrink-0 rounded-md shadow-[inset_0_0_0_1px_rgb(127_127_127/0.25)]" style={{ backgroundImage: layersCss(make(shown, { speed: 0 }), 24, 24) }} />
         <span className="min-w-0 flex-1 truncate text-body">{kind ? GRADIENTS.find((g) => g.id === kind)?.name : "Make a gradient"}</span>
         <Gradient size={15} aria-hidden className="shrink-0 text-fg-3" />
@@ -59,7 +59,7 @@ export function GradientMaker({ accent, onMake, idp }: { accent: string; onMake:
         {/* what it makes, as it will look */}
         <div aria-hidden className="aspect-[16/10] w-full rounded-xl shadow-[inset_0_0_0_1px_rgb(127_127_127/0.2)]" style={{ backgroundColor: look.ground, backgroundImage: layersCss(make(shown, { speed: 0 }), 288, 180) }} />
         <div className="flex items-center gap-2">
-          <label className="press relative h-8 w-8 shrink-0 cursor-pointer rounded-lg shadow-[inset_0_0_0_1px_rgb(127_127_127/0.3)]" style={{ background: anchor }} title="The colour it's matched to">
+          <label className="relative h-8 w-8 shrink-0 cursor-pointer rounded-lg shadow-[inset_0_0_0_1px_rgb(127_127_127/0.3)]" style={{ background: anchor }} title="The colour it's matched to">
             <input
               type="color"
               aria-label="The colour it's matched to"
@@ -102,7 +102,7 @@ export function GradientMaker({ accent, onMake, idp }: { accent: string; onMake:
                 setKind(g.id)
                 apply(g.id)
               }}
-              className={`press flex flex-col gap-1 rounded-lg p-1 text-left transition-colors duration-150 ${kind === g.id ? "bg-surface-2 shadow-[inset_0_0_0_1.5px_var(--sel)]" : "hover:bg-surface-2"}`}
+              className={`flex flex-col gap-1 rounded-lg p-1 text-left transition-colors duration-150 ${kind === g.id ? "bg-surface-2 shadow-[inset_0_0_0_1.5px_var(--sel)]" : "hover:bg-surface-2"}`}
             >
               <span aria-hidden className="block aspect-square w-full rounded-md shadow-[inset_0_0_0_1px_rgb(127_127_127/0.25)]" style={{ backgroundImage: layersCss(make(g.id, { speed: 0 }), 48, 48) }} />
               <span className="truncate text-center text-micro text-fg-2">{g.name}</span>

@@ -5,20 +5,21 @@
 // line) and click it to edit it on the film: words are typed over themselves, a screen gets its chooser on it (or takes a
 // file dropped on it).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react"
-import { ArrowArcLeft, ArrowArcRight, ArrowClockwise, ArrowCounterClockwise, ArrowDown, ArrowUp, CaretDown, ClipboardText, Copy, CopySimple, Scissors, Trash, CaretUp, Circle, Cursor as CursorIcon, DeviceMobile, FileCode, Image as ImageIcon, Eye, EyeSlash, Lightbulb, Minus, Pause, Play, Plus, Square, SquaresFour, TextT, Timer } from "@phosphor-icons/react"
+import { ArrowArcLeft, ArrowArcRight, ArrowClockwise, ArrowCounterClockwise, ArrowDown, ArrowUp, CaretDown, ClipboardText, Copy, CopySimple, Scissors, Trash, CaretUp, Circle, Cursor as CursorIcon, DeviceMobile, FileCode, FilmSlate, Image as ImageIcon, Eye, EyeSlash, Lightbulb, Minus, Pause, Play, Plus, Rows, SkipBack, SkipForward, Square, SquaresFour, TextT, Timer } from "@phosphor-icons/react"
 import { CODE, MEDIA, importCode, uploadMedia } from "../controls"
 import { ANIMS, CATEGORIES, byId, withDefaults, type Value } from "../registry"
 import { DEVICES, type DeviceId } from "../devices"
 import type { KitItem } from "../refs"
-import { IconButton, MenuItem, Popover, closePopover } from "../ui"
+import { IconButton, MenuItem, Popover, Tip, closePopover } from "../ui"
 
 import { VIEW, addDevice, at, devicesOf, starts, total, withValues, type Comp, type ComponentLayer, type FlatLayer, type Layer, type MovingLayer, type Scene } from "./comp"
 import { Lanes } from "./Lanes"
-import { kStyle, tone, type AddKind } from "./Layers"
+import type { AddKind } from "./Layers"
 import { SIZES } from "./config"
 import { CompositionView, viewWith, type Drag, type Resolve, type ViewHandle } from "./view"
 
 /** Transparent, shown the way image editors show it. */
+const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl "
 const CHECKER = "repeating-conic-gradient(#e4e4e8 0% 25%, #f6f6f8 0% 50%) 50% / 16px 16px"
 const fine = typeof matchMedia !== "undefined" && matchMedia("(hover: hover) and (pointer: fine)").matches
 const clampZoom = (z: number) => Math.min(3, Math.max(0.35, z))
@@ -129,10 +130,6 @@ export default function StudioStage({
   }, [])
 
   /* ---------- click to edit: what's under the pointer inside a film ---------- */
-  // a film opened shows a play button over it: it plays when asked
-  const [cue, setCue] = useState(true)
-  const opened = comp.scenes[0]?.id
-  useEffect(() => setCue(true), [opened])
   const [part, setPart] = useState<Part | null>(null)
   const partRef = useRef(part)
   partRef.current = part
@@ -444,7 +441,6 @@ export default function StudioStage({
   useEffect(() => {
     if (playing) {
       t0.current = performance.now() - time.current * 1000
-      setCue(false)
       setPart(null)
       setHover(null)
     }
@@ -632,7 +628,6 @@ export default function StudioStage({
     // a click (no drag) on the frame pauses it, the way a video does, so what was clicked holds still to be edited
     if (!(g.kind === "move" || g.kind === "size" || g.kind === "part" ? g.moved : turned)) {
       if (live.current.playing) setPlaying(false)
-      setCue(false)
     }
     if (g.kind === "orbit" || g.kind === "tilt" || g.kind === "pinch" || g.kind === "pan") {
       if (turned) {
@@ -698,6 +693,34 @@ export default function StudioStage({
   const laneScene = comp.scenes[lanesIndex]
 
   /* ---------- the timeline ---------- */
+  const [tlOpen, setTlOpen] = useState(() => {
+    try {
+      return localStorage.getItem("anim-engine:timeline") !== "0"
+    } catch {
+      return true
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem("anim-engine:timeline", tlOpen ? "1" : "0")
+    } catch {
+      /* private mode */
+    }
+  }, [tlOpen])
+  const sceneStarts = starts(comp)
+  // the ruler: a labelled tick every second (every 2, 5 or 10 on a longer film), a short one between
+  const major = len <= 12 ? 1 : len <= 30 ? 2 : len <= 75 ? 5 : 10
+  const ticks: { t: number; major: boolean; label: string }[] = []
+  for (let k = 0; k * (major / 2) < len - 1e-6; k++) {
+    const t = Math.round(k * (major / 2) * 100) / 100
+    ticks.push({ t, major: k % 2 === 0, label: t >= 60 ? `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}` : `${t}s` })
+  }
+  // the previous or the next scene, settled
+  const step = (by: number) => {
+    const j = Math.max(0, Math.min(comp.scenes.length - 1, (lanesIndex < 0 ? 0 : lanesIndex) + by))
+    if (playing) setPlaying(false)
+    setSel({ scene: comp.scenes[j].id })
+  }
   const scrub = useRef<{ x: number; moved: boolean } | null>(null)
   const track = useRef<HTMLDivElement>(null)
   const tAt = (x: number) => {
@@ -707,11 +730,11 @@ export default function StudioStage({
   const frameStyle = { left: (box.w - fw) / 2, top: PAD + (box.h - PAD - FOOT - fh) / 2, width: fw, height: fh }
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className={`relative flex min-h-0 flex-1 flex-col ${compact ? "" : "gap-2"}`}>
       {comp.music && <audio ref={song} src={comp.music.url} preload="auto" />}
       <div
         ref={area}
-        className="relative min-h-0 flex-1 overflow-hidden"
+        className={`stage-ground relative min-h-0 flex-1 overflow-hidden ${compact ? "" : "rounded-xl"}`}
         // a background swatch or a device dragged in from the inspector, or a piece of the kit
         onDragOver={(e) => {
           if (["text/x-fill", "text/x-device", "text/x-kit"].some((t) => e.dataTransfer.types.includes(t))) e.preventDefault()
@@ -730,7 +753,6 @@ export default function StudioStage({
             e.preventDefault()
             setHover(null)
             if (live.current.playing) setPlaying(false)
-            setCue(false)
             // the screen under the drop, asked of the film: a picture or video goes in as it is, code through the importer
             return ask(film.scene, film.layer, e.clientX, e.clientY, false, (p) => {
               const l = comp.scenes.find((s) => s.id === p?.scene)?.layers.find((x) => x.id === p?.layer)
@@ -754,7 +776,7 @@ export default function StudioStage({
           else if (d && s) updateScene(s.id, (x) => addDevice(x, d) ?? x)
         }}
       >
-        <div className="isolate absolute overflow-hidden rounded-lg shadow-[0_0_0_1px_var(--line),var(--sh-md)]" style={{ ...frameStyle, background: comp.fill === "transparent" ? CHECKER : undefined }}>
+        <div className="isolate absolute overflow-hidden rounded-md shadow-[0_0_0_1px_var(--line),0_24px_60px_-24px_rgb(0_0_0/0.6)]" style={{ ...frameStyle, background: comp.fill === "transparent" ? CHECKER : undefined }}>
           {fw > 0 && <CompositionView ref={view} comp={comp} resolve={resolve} onSize={onSize} />}
         </div>
         {/* over the live screens too: on the stage the pointer edits the shot, it doesn't use the app */}
@@ -775,7 +797,6 @@ export default function StudioStage({
             setMenu({ x: e.clientX - a.left, y: e.clientY - a.top })
             if (!s) return
             if (live.current.playing) setPlaying(false)
-            setCue(false)
             const f = filmUnder(e.clientX, e.clientY)
             if (f) {
               setSel({ scene: s.id, layer: f.layer })
@@ -838,19 +859,6 @@ export default function StudioStage({
             style={{ copy: copyStyle, paste: () => pasteStyle(), can: !!styleClip, hide: toggleHide, back: putBack }}
           />
         )}
-        {cue && !playing && fw > 0 && (
-          <button
-            type="button"
-            aria-label="Play"
-            onClick={() => setPlaying(true)}
-            className="press fade-in absolute z-20 flex h-10 items-center gap-2 rounded-full bg-overlay pl-3.5 pr-4 text-ui font-medium text-fg shadow-[var(--sh-lg)] backdrop-blur-md"
-            style={{ left: frameStyle.left + 12, top: frameStyle.top + fh - 52 }}
-          >
-            <Play size={16} weight="fill" aria-hidden />
-            Play
-            <kbd className="rounded bg-surface-2 px-1.5 text-micro text-fg-3">Space</kbd>
-          </button>
-        )}
         {guides.x.map((g) => (
           <span key={`gx${g}`} aria-hidden className="pointer-events-none absolute z-20 w-px bg-[#ff3d7f]" style={{ left: frameStyle.left + g * fw, top: frameStyle.top, height: fh }} />
         ))}
@@ -903,93 +911,140 @@ export default function StudioStage({
         )}
       </div>
 
-      {/* the timeline (and the layers' lanes under it) on its own card, floating on the ground */}
-      <div className={compact ? "" : "shrink-0 overflow-hidden bg-panel"}>
-      <div role="group" aria-label="Timeline" className={`flex shrink-0 items-center gap-2 px-2 ${compact ? "h-14 bg-panel" : "h-[60px]"}`}>
-        <IconButton label={playing ? "Pause" : "Play"} tipSide="top" tipAlign="start" onClick={() => setPlaying(!playing)}>
-          {playing ? <Pause size={16} /> : <Play size={16} />}
-        </IconButton>
-        <span ref={clock} className="hidden w-[84px] shrink-0 text-caption tabular-nums text-fg-3 sm:block" />
-        <div
-          ref={track}
-          className="relative flex h-10 min-w-0 flex-1 cursor-pointer touch-none select-none gap-1"
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId)
-            scrub.current = { x: e.clientX, moved: false }
-          }}
-          onPointerMove={(e) => {
-            const s = scrub.current
-            if (!s || (!s.moved && Math.abs(e.clientX - s.x) < 4)) return
-            s.moved = true
-            if (playing) setPlaying(false)
-            seek(tAt(e.clientX))
-          }}
-          onPointerUp={(e) => {
-            const s = scrub.current
-            scrub.current = null
-            if (!s || s.moved) return
-            // a click picks the scene under it and shows that moment
-            const t = tAt(e.clientX)
-            setSel({ scene: comp.scenes[at(comp, t).i].id })
-            seek(t)
-          }}
-        >
-          {comp.scenes.map((s, i) => {
-            const on = sel.scene === s.id
-            return (
-              <div
-                key={s.id}
-                // a shot on the timeline, Raylight's way: a tinted track in the scenes' azure, firmer when picked
-                className={`relative flex min-w-0 flex-col justify-center rounded-md px-2 ${on ? "k-track-on" : "k-track"}`}
-                style={{ ...kStyle("scene"), flexGrow: s.duration, flexBasis: 0 }}
-              >
-                <span className={`truncate text-caption font-medium ${on ? "text-fg" : "text-fg-2"}`}>
-                  <span className="tabular-nums text-k-scene">{i + 1}</span> {s.name}
-                </span>
-                <span className="truncate text-micro tabular-nums text-fg-3">
-                  {s.duration.toFixed(1)}s{i > 0 && s.transition !== "cut" ? ` · ${s.transition}` : ""}
-                </span>
-              </div>
-            )
-          })}
-          <div ref={head} aria-hidden className="pointer-events-none absolute -bottom-1 -top-1 left-0 w-[2px] -translate-x-1/2 rounded-full bg-sel" />
+      {/* the transport and the timeline: one panel under the stage */}
+      <div className={compact ? "shrink-0 bg-panel" : "ed-panel shrink-0"}>
+        <div role="group" aria-label="Transport" className="transport">
+          <div className="flex min-w-0 items-center gap-0.5">
+            {ops && (
+              <>
+                <IconButton label="Undo" kbd={`${MOD}Z`} tipSide="top" tipAlign="start" disabled={!ops.canUndo} onClick={ops.undo}>
+                  <ArrowArcLeft size={16} />
+                </IconButton>
+                <IconButton label="Redo" kbd={`${MOD}Shift Z`} tipSide="top" disabled={!ops.canRedo} onClick={ops.redo}>
+                  <ArrowArcRight size={16} />
+                </IconButton>
+                <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-line-strong" />
+              </>
+            )}
+            <IconButton label="Add a scene" tipSide="top" onClick={onAddScene}>
+              <Plus size={16} />
+            </IconButton>
+            {onIdeas && (
+              <IconButton label="New scenes: ideas that continue the film" tipSide="top" onClick={onIdeas}>
+                <Lightbulb size={16} />
+              </IconButton>
+            )}
+            {onMatch && (
+              <IconButton label="Match a video's timing" tipSide="top" onClick={onMatch}>
+                <Timer size={16} />
+              </IconButton>
+            )}
+          </div>
+          <div className="flex items-center gap-1">
+            <IconButton label="Previous scene" tipSide="top" disabled={lanesIndex <= 0} onClick={() => step(-1)}>
+              <SkipBack size={15} weight="fill" />
+            </IconButton>
+            <Tip label={playing ? "Pause" : "Play"} kbd="Space" side="top">
+              <button type="button" aria-label={playing ? "Pause" : "Play"} onClick={() => setPlaying(!playing)} className="play-btn">
+                {playing ? <Pause size={15} weight="fill" /> : <Play size={15} weight="fill" />}
+              </button>
+            </Tip>
+            <IconButton label="Next scene" tipSide="top" disabled={lanesIndex >= comp.scenes.length - 1} onClick={() => step(1)}>
+              <SkipForward size={15} weight="fill" />
+            </IconButton>
+          </div>
+          <div className="flex min-w-0 items-center justify-end gap-0.5">
+            <span ref={clock} className="transport-time mr-2 hidden sm:block" />
+            {!compact && (
+              <IconButton label={lanesOpen ? "Hide the layers' lanes" : "Show the layers' lanes"} active={lanesOpen} tipSide="top" tipAlign="end" onClick={() => setLanesOpen(!lanesOpen)}>
+                <Rows size={16} />
+              </IconButton>
+            )}
+            <IconButton label={tlOpen ? "Hide the timeline" : "Show the timeline"} tipSide="top" tipAlign="end" onClick={() => setTlOpen(!tlOpen)}>
+              {tlOpen ? <CaretDown size={16} /> : <CaretUp size={16} />}
+            </IconButton>
+          </div>
         </div>
-        {onMatch && (
-          <IconButton label="Match a video's timing" tipSide="top" tipAlign="end" onClick={onMatch}>
-            <Timer size={16} />
-          </IconButton>
+        {tlOpen && (
+          <div className="tl" style={{ "--tl-head": compact ? "0px" : "76px" } as CSSProperties}>
+            {/* the ruler: seconds across the film */}
+            <div aria-hidden className="tl-ruler">
+              {ticks.map((x) => (
+                <span key={x.t} className={`tl-tick ${x.major ? "" : "minor"}`} style={{ left: `${(x.t / Math.max(0.1, len)) * 100}%` }}>
+                  {x.major && <span>{x.label}</span>}
+                </span>
+              ))}
+            </div>
+            <div className="tl-track">
+              {!compact && (
+                <div className="tl-label">
+                  <FilmSlate size={13} aria-hidden />
+                  Scenes
+                </div>
+              )}
+              <div
+                ref={track}
+                role="group"
+                aria-label="Timeline"
+                className="tl-lane cursor-pointer touch-none select-none"
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                  scrub.current = { x: e.clientX, moved: false }
+                }}
+                onPointerMove={(e) => {
+                  const sc = scrub.current
+                  if (!sc || (!sc.moved && Math.abs(e.clientX - sc.x) < 4)) return
+                  sc.moved = true
+                  if (playing) setPlaying(false)
+                  seek(tAt(e.clientX))
+                }}
+                onPointerUp={(e) => {
+                  const sc = scrub.current
+                  scrub.current = null
+                  if (!sc || sc.moved) return
+                  // a click picks the scene under it and shows that moment
+                  const t = tAt(e.clientX)
+                  setSel({ scene: comp.scenes[at(comp, t).i].id })
+                  seek(t)
+                }}
+              >
+                {comp.scenes.map((sc, i) => {
+                  const on = sel.scene === sc.id
+                  const from = sceneStarts[i] / Math.max(0.1, len)
+                  const w = sc.duration / Math.max(0.1, len)
+                  return (
+                    <div key={sc.id} aria-current={on} className="tl-clip" style={{ left: `${from * 100}%`, width: `calc(${w * 100}% - 2px)` }} title={`${i + 1}. ${sc.name}`}>
+                      <span className="name">
+                        <span className="tabular-nums text-fg-3">{i + 1}</span> {sc.name}
+                      </span>
+                      <span className="meta">
+                        {sc.duration.toFixed(1)}s{i > 0 && sc.transition !== "cut" ? ` · ${sc.transition}` : ""}
+                      </span>
+                    </div>
+                  )
+                })}
+                <div ref={head} aria-hidden className="tl-head" />
+              </div>
+            </div>
+          </div>
         )}
-        {!compact && (
-          <IconButton label={lanesOpen ? "Hide the layers' lanes" : "Show the layers' lanes"} expanded={lanesOpen} tipSide="top" tipAlign="end" onClick={() => setLanesOpen(!lanesOpen)}>
-            {lanesOpen ? <CaretDown size={16} /> : <CaretUp size={16} />}
-          </IconButton>
+        {tlOpen && lanesOpen && !compact && laneScene && (
+          <Lanes
+            scene={laneScene}
+            start={starts(comp)[lanesIndex]}
+            sel={sel.scene === laneScene.id ? sel.layer : undefined}
+            setSel={(layer) => setSel({ scene: laneScene.id, layer })}
+            update={(lid, patch) => updateLayer(laneScene.id, lid, patch)}
+            seek={(t) => {
+              if (playing) setPlaying(false)
+              seek(t)
+            }}
+            headRef={(el) => {
+              lanesHead.current = el
+              draw()
+            }}
+          />
         )}
-        {onIdeas && (
-          <IconButton label="New scenes: ideas that continue the film" tipSide="top" tipAlign="end" onClick={onIdeas}>
-            <Lightbulb size={16} />
-          </IconButton>
-        )}
-        <IconButton label="Add a scene" tipSide="top" tipAlign="end" onClick={onAddScene}>
-          <Plus size={16} />
-        </IconButton>
-      </div>
-      {lanesOpen && !compact && laneScene && (
-        <Lanes
-          scene={laneScene}
-          start={starts(comp)[lanesIndex]}
-          sel={sel.scene === laneScene.id ? sel.layer : undefined}
-          setSel={(layer) => setSel({ scene: laneScene.id, layer })}
-          update={(lid, patch) => updateLayer(laneScene.id, lid, patch)}
-          seek={(t) => {
-            if (playing) setPlaying(false)
-            seek(t)
-          }}
-          headRef={(el) => {
-            lanesHead.current = el
-            draw()
-          }}
-        />
-      )}
       </div>
     </div>
   )
@@ -1113,7 +1168,7 @@ function ScreenChoices({ label, value, set, dropped, busy, setBusy }: { label: s
   useEffect(() => {
     if (dropped) take(dropped)
   }, [dropped]) // eslint-disable-line react-hooks/exhaustive-deps
-  const tile = "press flex flex-col items-center justify-center gap-1 rounded-lg py-2 text-micro font-medium text-fg-2 hover:bg-surface-2 hover:text-fg disabled:opacity-40"
+  const tile = "flex flex-col items-center justify-center gap-1 rounded-lg py-2 text-micro font-medium text-fg-2 hover:bg-surface-2 hover:text-fg disabled:opacity-40"
   return (
     <div className="w-[300px] p-2">
       <p className="truncate px-1.5 pb-1.5 text-caption" aria-live="polite">
@@ -1181,9 +1236,9 @@ function PartTools({ part, comp, setComp, setBit, area, dropped, refresh }: { pa
   const W = 440 + screens.length * 140
   const above = b.box.top - 52
   const top = above >= 8 ? above : Math.min(area.h - 52, b.box.top + b.box.height + 8)
-  const btn = "press grid h-8 min-w-8 place-items-center rounded-lg px-1.5 text-caption font-medium text-fg-2 hover:bg-surface-2 hover:text-fg disabled:opacity-40"
+  const btn = "grid h-8 min-w-8 place-items-center rounded-lg px-1.5 text-caption font-medium text-fg-2 hover:bg-surface-2 hover:text-fg disabled:opacity-40"
   const swatch = (label: string, value: string, set: (v: string) => void) => (
-    <label title={label} className="press relative grid h-8 w-8 place-items-center rounded-lg hover:bg-surface-2">
+    <label title={label} className="relative grid h-8 w-8 place-items-center rounded-lg hover:bg-surface-2">
       <span className="h-4.5 w-4.5 rounded-full shadow-[0_0_0_1px_var(--line-strong)]" style={{ background: value || "transparent", width: 18, height: 18 }} />
       <input type="color" aria-label={label} value={value || "#000000"} onChange={(e) => set(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
     </label>
@@ -1198,7 +1253,7 @@ function PartTools({ part, comp, setComp, setBit, area, dropped, refresh }: { pa
     >
       {screens.map((k) => (
         <span key={k} className="contents">
-          <button type="button" popoverTarget={`scr-${l.id}-${k}`} className="press flex h-8 items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 text-caption font-medium text-fg hover:bg-surface-3" title="What this screen shows">
+          <button type="button" popoverTarget={`scr-${l.id}-${k}`} className="flex h-8 items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 text-caption font-medium text-fg hover:bg-surface-3" title="What this screen shows">
             <SquaresFour size={14} aria-hidden />
             {busy || a!.schema[k].label}
             <CaretDown size={11} aria-hidden className="text-fg-3" />

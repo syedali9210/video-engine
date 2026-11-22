@@ -65,6 +65,9 @@ next scene, which is everything the generator exists to prevent.
   all film.
 - **Every shape is a moving gradient** from the brand's ramp or the data accent's, never flat.
 - **Failed gates are switched, not argued:** every film is steered until its gates pass.
+- **A scene can be drawn again on its own** (`steer.ts` `retake`, the Studio's "Regenerate this scene"): a new seed,
+  its own failing gates switched, never the take it replaces (compared element by element; another seed, or another
+  cut, when alike), the rest of the film left as it is. The Studio renders the new take on its own and plays it.
 
 Timings come from measured references (`styles.ts` `MEASURED`). Measure a new reference the same way (tracked pixels,
 fitted curves) before building to it.

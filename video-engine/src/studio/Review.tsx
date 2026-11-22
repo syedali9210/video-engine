@@ -17,7 +17,7 @@ function Tags({ label, value, set }: { label: string; value: string[]; set: (fn:
       {REVIEW_TAGS.map((t) => {
         const on = value.includes(t)
         return (
-          <button key={t} type="button" aria-pressed={on} onClick={() => set((v) => (v.includes(t) ? v.filter((x) => x !== t) : [...v, t]))} className={`press h-6 rounded-full px-2.5 text-micro font-medium ${on ? "bg-fg text-surface" : "text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg"}`}>
+          <button key={t} type="button" aria-pressed={on} onClick={() => set((v) => (v.includes(t) ? v.filter((x) => x !== t) : [...v, t]))} className={`h-6 rounded-full px-2.5 text-micro font-medium ${on ? "bg-fg text-surface" : "text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg"}`}>
             {t}
           </button>
         )
@@ -46,7 +46,7 @@ export function FilmReview({ comp, done }: { comp: Comp; /** a render just finis
   }
   if (!open)
     return (
-      <button type="button" onClick={() => setOpen(true)} className="press mt-3 flex w-full items-center gap-2 rounded-md border-t pt-3 text-left text-caption text-fg-2 hover:text-fg">
+      <button type="button" onClick={() => setOpen(true)} className="mt-3 flex w-full items-center gap-2 rounded-md border-t pt-3 text-left text-caption text-fg-2 hover:text-fg">
         <ChatCircleText size={15} aria-hidden className="shrink-0 text-k-motion" />
         <span className="flex-1">Your verdict: why you'd keep it, what could be better</span>
         <span aria-hidden>→</span>

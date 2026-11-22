@@ -251,7 +251,7 @@ export function IdeasLab({ api, state, gallery, comp, refs, taste, focus, onPrev
               {error ? <WarningCircle size={14} aria-hidden className="mt-px shrink-0 text-bad-ink" /> : <Check size={14} aria-hidden className="mt-px shrink-0" />}
               {error || done}
               {done && (
-                <button type="button" onClick={onInbox} className="press ml-1 font-medium text-fg underline decoration-fg-3 underline-offset-4">
+                <button type="button" onClick={onInbox} className="ml-1 font-medium text-fg underline decoration-fg-3 underline-offset-4">
                   Open the inbox
                 </button>
               )}
@@ -360,7 +360,7 @@ function Critic({ api, state, gallery, comp, refs, taste, onPreview, onInbox }: 
             {msg.ok ? <Check size={14} aria-hidden className="mt-px shrink-0" /> : <WarningCircle size={14} aria-hidden className="mt-px shrink-0 text-bad-ink" />}
             {msg.text}
             {msg.ok && /inbox/.test(msg.text) && (
-              <button type="button" onClick={onInbox} className="press ml-1 font-medium text-fg underline decoration-fg-3 underline-offset-4">
+              <button type="button" onClick={onInbox} className="ml-1 font-medium text-fg underline decoration-fg-3 underline-offset-4">
                 Open it
               </button>
             )}

@@ -35,12 +35,12 @@ function AsTemplate({ reference }: { reference: Reference }) {
   const d = draftSpec(reference)
   return (
     <div className="mt-3 border-t pt-2.5">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press flex w-full items-center justify-between text-left text-caption font-medium text-fg-2">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-left text-caption font-medium text-fg-2">
         As a template: {d.film.shots.length} shots tagged, {d.slots.length} slots
         <span className="text-fg-3">{open ? "Hide" : "Show"}</span>
       </button>
       {open && (
-        <div className="rise-in mt-2 space-y-2 text-caption">
+        <div className="mt-2 space-y-2 text-caption">
           <ol className="space-y-0.5">
             {d.film.shots.map((s, i) => (
               <li key={i} className="grid grid-cols-[48px_1fr] gap-2">

@@ -28,16 +28,16 @@ export function health(devices: Device[], perf: Record<string, Perf>, hostTflops
 
 /* ---------------- shell (tablet & desktop): one job at a time, under its own header ---------------- */
 
-export default function Inspector({ title, icon, actions, children }: { title: string; /** the picked thing's kind, in its colour */ icon?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+export default function Inspector({ title, icon, actions, children, floating }: { title: string; /** the picked thing's kind, in its colour */ icon?: ReactNode; actions?: ReactNode; children: ReactNode; /** a rounded panel on the ground, with ground round it (the film editor) */ floating?: boolean }) {
   return (
-    <aside id="inspector" aria-label={title} tabIndex={-1} className="flex w-[272px] shrink-0 flex-col overflow-hidden bg-panel outline-none xl:w-[var(--inspector-w)]">
-      <div className="flex h-14 shrink-0 items-center gap-2.5 pl-4 pr-2.5">
+    <aside id="inspector" aria-label={title} tabIndex={-1} className={`flex w-[272px] shrink-0 flex-col overflow-hidden bg-panel outline-none xl:w-[var(--inspector-w)] ${floating ? "rounded-xl" : ""}`}>
+      <div className="flex h-12 shrink-0 items-center gap-2.5 pl-4 pr-2.5">
         {icon}
         <h2 className="panel-title mr-auto truncate">{title}</h2>
         {actions}
       </div>
       {/* a new pick's settings rise in, so the change reads */}
-      <div key={title} className="rise-in scroll-thin min-h-0 flex-1 overflow-y-auto">
+      <div key={title} className="scroll-thin min-h-0 flex-1 overflow-y-auto">
         {children}
       </div>
     </aside>

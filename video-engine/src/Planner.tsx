@@ -114,7 +114,7 @@ export function Planner({ kit, onOpen }: { kit: ProductKit; onOpen: (script: Tem
         </div>
       </div>
       {plan && (
-        <div className="rise-in mt-5">
+        <div className="mt-5">
           <ol className="space-y-2">
             {plan.map((c, i) => (
               <li key={i} className="grid grid-cols-[120px_1fr] gap-3 rounded-lg bg-surface-2/60 p-2 sm:grid-cols-[160px_1fr_200px]">

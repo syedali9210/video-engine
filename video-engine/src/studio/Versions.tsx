@@ -83,7 +83,7 @@ export function Versions({ comp, onRestore }: { comp: Comp; /** back to a versio
             <ul className="max-h-72 space-y-0.5 overflow-y-auto">
               {rows.map((v) => (
                 <li key={v.id} className="group flex items-center gap-1">
-                  <button type="button" onClick={() => void call<{ comp: Comp }>(`get?id=${v.id}`).then((x) => onRestore(x.comp, v.name), (e: Error) => setError(e.message))} className="press min-w-0 flex-1 rounded-md px-2 py-1.5 text-left hover:bg-surface-2">
+                  <button type="button" onClick={() => void call<{ comp: Comp }>(`get?id=${v.id}`).then((x) => onRestore(x.comp, v.name), (e: Error) => setError(e.message))} className="min-w-0 flex-1 rounded-md px-2 py-1.5 text-left hover:bg-surface-2">
                     <span className="block truncate text-body">{v.name}</span>
                     <span className="block text-caption text-fg-3">
                       {when(v.at)} · {v.scenes} {v.scenes === 1 ? "scene" : "scenes"}, {v.seconds} s

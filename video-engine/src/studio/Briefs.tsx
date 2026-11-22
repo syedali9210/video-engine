@@ -97,7 +97,7 @@ export function Briefs({ films, taste, onPreview, onInbox }: { films?: LabFilms;
     <div className="grid min-h-0 flex-1 gap-0 lg:grid-cols-[220px_1fr]">
       <nav aria-label="Templates" className="scroll-thin overflow-y-auto border-r px-2 py-3">
         {templates.map((t) => (
-          <button key={t.id} type="button" aria-current={film === t.id} onClick={() => setFilm(t.id)} className={`press flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-body ${film === t.id ? "bg-surface-2 font-medium" : "text-fg-2 hover:bg-surface-2"}`}>
+          <button key={t.id} type="button" aria-current={film === t.id} onClick={() => setFilm(t.id)} className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-body ${film === t.id ? "bg-surface-2 font-medium" : "text-fg-2 hover:bg-surface-2"}`}>
             <span className="min-w-0 flex-1 truncate">{t.name}</span>
             {written.has(t.id) && <span aria-label="Brief written" className="h-1.5 w-1.5 shrink-0 rounded-full bg-fg-3" />}
           </button>

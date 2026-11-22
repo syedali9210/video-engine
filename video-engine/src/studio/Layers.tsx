@@ -109,6 +109,7 @@ export function LayersPanel({
   hideTitle,
   foot,
   kit,
+  bare,
 }: {
   comp: Comp
   setComp: (fn: (c: Comp) => Comp) => void
@@ -126,6 +127,8 @@ export function LayersPanel({
   foot?: ReactNode
   /** the kit (Kit.tsx): a second tab beside the layers */
   kit?: ReactNode
+  /** in the editor's drawer, which names it and holds the ways to add: just the scenes and their layers */
+  bare?: boolean
 }) {
   const [tab, setTab] = useState<"layers" | "kit">("layers")
   const [open, setOpen] = useState<Record<string, boolean>>({})
@@ -151,8 +154,8 @@ export function LayersPanel({
   const fx = EFFECTS.find((e) => e.id === comp.effect)
 
   const panel = (
-    <div className="flex h-full min-w-0 flex-1 flex-col bg-panel">
-      {foot !== undefined && !bar && (
+    <div className={`flex h-full min-w-0 flex-1 flex-col ${bare ? "" : "bg-panel"}`}>
+      {!bare && foot !== undefined && !bar && (
         <BrandRow>
           <Button size="sm" popover="layers-new">
             <Plus size={14} aria-hidden />
@@ -172,6 +175,7 @@ export function LayersPanel({
           </Popover>
         </BrandRow>
       )}
+      {!bare && (
       <div className="flex h-14 shrink-0 items-center gap-2 pl-4 pr-2">
         {kit && !hideTitle ? (
           <h2 className="panel-title mr-auto">{tab === "kit" ? "Kit" : "Layers"}</h2>
@@ -243,11 +247,12 @@ export function LayersPanel({
           </div>
         </Popover>
       </div>
+      )}
 
       {undo && (
         <div className="flex items-center gap-2 border-b bg-surface-2 px-4 py-2 text-caption text-fg-2">
           <span className="mr-auto truncate">{undo.label}</span>
-          <button type="button" onClick={undo.run} className="press rounded font-medium text-fg underline decoration-fg-3 underline-offset-4">
+          <button type="button" onClick={undo.run} className="rounded font-medium text-fg underline decoration-fg-3 underline-offset-4">
             Undo
           </button>
         </div>
@@ -445,7 +450,7 @@ export function LayersPanel({
         type="button"
         onClick={() => setSel({ scene: sel.scene, layer: BG })}
         aria-pressed={sel.layer === BG}
-        className={`press flex h-12 shrink-0 items-center gap-2.5 border-t px-4 text-left ${sel.layer === BG ? "bg-sel/15" : "hover:bg-surface-2"}`}
+        className={`flex h-12 shrink-0 items-center gap-2.5 border-t px-4 text-left ${sel.layer === BG ? "bg-sel/15" : "hover:bg-surface-2"}`}
       >
         <span aria-hidden className="h-5 w-5 shrink-0 rounded shadow-[inset_0_0_0_1px_rgb(0_0_0/0.14)]" style={{ background: comp.fill === "transparent" ? "repeating-conic-gradient(#e4e4e8 0% 25%, #f6f6f8 0% 50%) 50% / 8px 8px" : fillCss(comp.fill) }} />
         <span className="min-w-0 flex-1">
@@ -459,12 +464,12 @@ export function LayersPanel({
       </button>
       </>
       )}
-      {foot !== undefined && (
+      {!bare && foot !== undefined && (
         <PanelFoot info={`${comp.scenes.length} ${comp.scenes.length === 1 ? "scene" : "scenes"} · ${comp.scenes.reduce((a, s) => a + s.duration, 0).toFixed(1)} s`}>{foot}</PanelFoot>
       )}
     </div>
   )
-  if (!kit || hideTitle) return panel
+  if (!kit || hideTitle || bare) return panel
   // on a computer: a rail of the panel's drawers down its edge, the open one named big at its top
   const drawers = [
     { value: "layers" as const, label: "Layers", icon: Stack },
@@ -557,7 +562,7 @@ export function TemplateDialog({ open, onClose, onPick, scripts = [], accent, pr
         </div>
         <div className="scroll-thin min-h-0 overflow-y-auto px-5 pb-5 pt-3">
           {onArtist && (
-            <button type="button" onClick={onArtist} className="press -mx-2 mb-5 flex w-[calc(100%+16px)] items-center gap-3 rounded-xl p-2 text-left transition-colors duration-150 hover:bg-hover">
+            <button type="button" onClick={onArtist} className="-mx-2 mb-5 flex w-[calc(100%+16px)] items-center gap-3 rounded-xl p-2 text-left transition-colors duration-150 hover:bg-hover">
               <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-k-motion/15 text-k-motion">
                 <PaintBrush size={18} />
               </span>
@@ -632,7 +637,7 @@ export function AnimPicker({ open, onClose, onPick, dark, title = "Pick an anima
                   onPick(a.id)
                   onClose()
                 }}
-                className="press block w-full rounded-lg text-left"
+                className="block w-full rounded-lg text-left"
               >
                 <span className="relative block aspect-[4/3] overflow-hidden rounded-lg bg-canvas shadow-[0_0_0_1px_var(--line)] hover:shadow-[0_0_0_1px_var(--line-strong)]">
                   <img src={`/thumbs/${a.id}-${dark ? "dark" : "light"}.webp`} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />

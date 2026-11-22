@@ -22,13 +22,13 @@ export function Problem({ error, onRetry, compact, className = "" }: { error: un
   const actions = (
     <span className="flex shrink-0 gap-1.5">
       {t.retry && onRetry && (
-        <button type="button" onClick={onRetry} className="press btn btn-2 flex h-8 items-center gap-1.5 rounded-full px-3 text-body font-medium">
+        <button type="button" onClick={onRetry} className="btn btn-2 flex h-8 items-center gap-1.5 rounded-full px-3 text-body font-medium">
           <ArrowClockwise size={14} aria-hidden />
           Try again
         </button>
       )}
       {t.settings && settings && (
-        <button type="button" onClick={settings} className="press btn btn-2 flex h-8 items-center gap-1.5 rounded-full px-3 text-body font-medium">
+        <button type="button" onClick={settings} className="btn btn-2 flex h-8 items-center gap-1.5 rounded-full px-3 text-body font-medium">
           <Gear size={14} aria-hidden />
           Settings
         </button>
@@ -47,7 +47,7 @@ export function Problem({ error, onRetry, compact, className = "" }: { error: un
       </div>
     )
   return (
-    <div role="alert" className={`rise-in flex flex-col items-center px-6 py-12 text-center ${className}`}>
+    <div role="alert" className={`flex flex-col items-center px-6 py-12 text-center ${className}`}>
       <span aria-hidden className="state-glyph" style={{ color: tone, background: `color-mix(in srgb, ${tone} 12%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${tone} 22%, transparent)` }}>
         <I size={24} />
       </span>
@@ -61,8 +61,8 @@ export function Problem({ error, onRetry, compact, className = "" }: { error: un
 /** Nothing here yet: what will be, and the one step that starts it. */
 export function Empty({ icon: I, title, sub, action, children, className = "" }: { icon: Icon; title: string; sub?: ReactNode; action?: ReactNode; children?: ReactNode; className?: string }) {
   return (
-    <div className={`rise-in flex flex-col items-center px-6 py-12 text-center ${className}`}>
-      <span aria-hidden className="state-glyph state-float bg-surface-2 text-fg-2">
+    <div className={`flex flex-col items-center px-6 py-12 text-center ${className}`}>
+      <span aria-hidden className="state-glyph bg-surface-2 text-fg-2">
         <I size={24} />
       </span>
       <p className="mt-6 text-heading font-semibold tracking-[-0.01em]">{title}</p>

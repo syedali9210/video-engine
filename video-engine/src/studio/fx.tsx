@@ -217,7 +217,7 @@ export function FxFields({ fx, set, idp }: { fx: SceneFx; set: (fx: SceneFx) => 
             aria-checked={preset?.id === p.id}
             title={p.hint}
             onClick={() => set(structuredClone(p.fx))}
-            className={`press h-7 rounded-full px-2.5 text-caption font-medium ${preset?.id === p.id ? "bg-fg text-surface" : "text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg"}`}
+            className={`h-7 rounded-full px-2.5 text-caption font-medium ${preset?.id === p.id ? "bg-fg text-surface" : "text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg"}`}
           >
             {p.name}
           </button>

@@ -119,7 +119,7 @@ export function DirectionEditor({ brief, own, setOwn, onUse }: { brief: Brief; o
               </optgroup>
             )}
           </Select>
-          <label className="press ml-auto inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3 text-caption font-medium shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-surface-2">
+          <label className="ml-auto inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3 text-caption font-medium shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-surface-2">
             <UploadSimple size={14} aria-hidden />
             {busy === "pictures" ? "Reading…" : "From your pictures"}
             <input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => (e.target.files?.length ? void take([...e.target.files]) : undefined, (e.target.value = ""))} />
@@ -149,7 +149,7 @@ export function DirectionEditor({ brief, own, setOwn, onUse }: { brief: Brief; o
       <section aria-label="Colour" className="space-y-2">
         <Row label="Colour">
           <span className="flex items-center gap-2">
-            <label className="press relative h-7 w-7 cursor-pointer rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.15)]" style={{ background: d.anchor ?? brief.accent }} title="Its own colour">
+            <label className="relative h-7 w-7 cursor-pointer rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.15)]" style={{ background: d.anchor ?? brief.accent }} title="Its own colour">
               <input type="color" aria-label="Its own colour" value={hex(lch(d.anchor ?? brief.accent))} onChange={(e) => set({ anchor: e.target.value })} className="absolute inset-0 cursor-pointer opacity-0" />
             </label>
             <Button size="sm" variant="ghost" disabled={!d.anchor} onClick={() => set({ anchor: undefined })}>
@@ -160,7 +160,7 @@ export function DirectionEditor({ brief, own, setOwn, onUse }: { brief: Brief; o
         <Row label="Harmony">
           <span className="flex flex-wrap gap-1">
             {HARMONIES.map((h) => (
-              <button key={h.id} type="button" aria-pressed={d.harmony === h.id} title={h.hint} onClick={() => set({ harmony: h.id })} className={`press h-7 rounded-md px-2.5 text-caption font-medium ${d.harmony === h.id ? "bg-fg text-surface" : "text-fg-2 hover:bg-surface-2"}`}>
+              <button key={h.id} type="button" aria-pressed={d.harmony === h.id} title={h.hint} onClick={() => set({ harmony: h.id })} className={`h-7 rounded-md px-2.5 text-caption font-medium ${d.harmony === h.id ? "bg-fg text-surface" : "text-fg-2 hover:bg-surface-2"}`}>
                 {h.name}
               </button>
             ))}

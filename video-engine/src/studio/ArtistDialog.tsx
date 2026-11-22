@@ -179,11 +179,11 @@ export function ArtistDialog({ open, onClose, accents, getCopy, screens, compone
                   <p className="mb-1.5 text-caption font-medium text-fg-2">Colour</p>
                   <span className="flex items-center gap-1.5">
                     {[...found, ...(anchor && !found.includes(anchor) ? [anchor] : [])].map((c) => (
-                      <button key={c} type="button" onClick={() => setAnchor(c)} aria-pressed={accent === c} title={c} className={`press h-6 w-6 rounded-full ${accent === c ? "shadow-[0_0_0_2px_var(--overlay),0_0_0_3.5px_var(--sel)]" : "shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]"}`} style={{ background: c }}>
+                      <button key={c} type="button" onClick={() => setAnchor(c)} aria-pressed={accent === c} title={c} className={`h-6 w-6 rounded-full ${accent === c ? "shadow-[0_0_0_2px_var(--overlay),0_0_0_3.5px_var(--sel)]" : "shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]"}`} style={{ background: c }}>
                         <span className="sr-only">{c}</span>
                       </button>
                     ))}
-                    <label className="press relative grid h-6 w-6 cursor-pointer place-items-center rounded-full text-fg-3 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg" title="Another colour">
+                    <label className="relative grid h-6 w-6 cursor-pointer place-items-center rounded-full text-fg-3 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg" title="Another colour">
                       <Plus size={12} aria-hidden />
                       <input type="color" aria-label="Another colour" value={accent} onChange={(e) => setAnchor(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
                     </label>
@@ -210,7 +210,7 @@ export function ArtistDialog({ open, onClose, accents, getCopy, screens, compone
                   const d = [...DIRECTIONS, ...own].find((x) => x.id === k.id)
                   const look = d ? lookFor(d.anchor ?? accent, d.harmony, 1) : null
                   return (
-                    <button key={k.id} type="button" role="radio" aria-checked={style === k.id} onClick={() => setStyle(k.id)} className={`press flex h-9 shrink-0 items-center gap-2 text-[13px] font-medium transition-colors duration-150 ${style === k.id ? "text-fg" : "text-fg-3 hover:text-fg"}`}>
+                    <button key={k.id} type="button" role="radio" aria-checked={style === k.id} onClick={() => setStyle(k.id)} className={`flex h-9 shrink-0 items-center gap-2 text-[13px] font-medium transition-colors duration-150 ${style === k.id ? "text-fg" : "text-fg-3 hover:text-fg"}`}>
                       <span aria-hidden className={`h-6 w-6 rounded-full bg-cover bg-center transition-shadow duration-150 ${style === k.id ? "shadow-[0_0_0_2px_var(--bg-raised),0_0_0_3.5px_var(--text-1)]" : "shadow-[inset_0_0_0_1px_rgb(127_127_127/0.3)]"}`} style={{ backgroundColor: look?.ground ?? "transparent", backgroundImage: d?.own?.picture ? `url(${d.own.picture})` : d && look ? layersCss(gradient(d.grounds.reveal, look, { energy: d.energy, spread: d.spread, speed: 0 }), 24, 24) : "conic-gradient(from 0deg, #f59e0b, #ec4899, #8b5cf6, #3b82f6, #10b981, #f59e0b)" }} />
                       {k.name}
                     </button>
@@ -248,7 +248,7 @@ export function ArtistDialog({ open, onClose, accents, getCopy, screens, compone
                   const secs = film.shots.reduce((x, s) => x + s.dur, 0)
                   const d = [...DIRECTIONS, ...own].find((x) => x.id === film.artist?.style)
                   return (
-                    <li key={film.id} className="rise-in flex flex-col" style={{ animationDelay: `${i * 50}ms` }}>
+                    <li key={film.id} className="flex flex-col" style={{ animationDelay: `${i * 50}ms` }}>
                       <button type="button" onClick={() => use(film)} className="card group block text-left" aria-label={mode === "film" ? `Use ${film.name}` : `Use the stills in ${d?.name ?? "this direction"}`}>
                         <span className="card-shot">
                           <ScriptPoster script={film} product={copy.name} className="rounded-none shadow-none" />

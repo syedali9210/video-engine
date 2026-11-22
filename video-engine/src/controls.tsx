@@ -545,7 +545,7 @@ export function EaseEditor({ id, value, set, size = 168 }: { id: string; value: 
               aria-checked={v === value}
               title={v}
               onClick={() => set(v)}
-              className={`press flex h-8 min-w-0 items-center gap-1 rounded-md px-1 text-left text-micro font-medium ${v === value ? "bg-surface text-fg shadow-[0_0_0_1.5px_var(--fg)] dark:bg-surface-2" : "text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg"}`}
+              className={`flex h-8 min-w-0 items-center gap-1 rounded-md px-1 text-left text-micro font-medium ${v === value ? "bg-surface text-fg shadow-[0_0_0_1.5px_var(--fg)] dark:bg-surface-2" : "text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg"}`}
             >
               <Curve value={v} size={18} />
               <span className="truncate">{name}</span>
@@ -674,7 +674,7 @@ export function ChipTabs<T extends string>({
               aria-controls={panel}
               tabIndex={on ? 0 : -1}
               onClick={() => onChange(it.id)}
-              className={`press flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-body font-medium ${on ? "bg-fg text-surface" : "text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)]"}`}
+              className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-body font-medium ${on ? "bg-fg text-surface" : "text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)]"}`}
             >
               {it.label}
               {it.edited && (
@@ -749,7 +749,7 @@ export function AdjustBar({ anim, values, setParam, onShowAll }: { anim: AnimMet
           <button
             type="button"
             onClick={onShowAll}
-            className="press flex h-10 items-center gap-1.5 rounded-lg px-3 text-body font-medium text-fg shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-surface-2"
+            className="flex h-10 items-center gap-1.5 rounded-lg px-3 text-body font-medium text-fg shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-surface-2"
           >
             <SlidersHorizontal size={16} aria-hidden />
             All {keys.length}

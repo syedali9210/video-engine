@@ -60,7 +60,7 @@ function MakingRow({ i, n }: { i: number; n: number }) {
   // each film's line moves on every couple of seconds, a little wit while it waits
   const line = useWaitLine(true, i * 2)
   return (
-    <li className="rise-in rounded-xl bg-surface-2 p-3" style={{ animationDelay: `${i * 70}ms` }}>
+    <li className="rounded-xl bg-surface-2 p-3" style={{ animationDelay: `${i * 70}ms` }}>
       <Thinking variant={GLYPHS[i % GLYPHS.length]} label={line} sub={`Film ${i + 1} of ${n}`} />
     </li>
   )
@@ -126,7 +126,7 @@ export function VerdictForm({ f, onDecided }: { f: Screened; onDecided: (l: Scre
       {REVIEW_TAGS.map((t) => {
         const on = value.includes(t)
         return (
-          <button key={t} type="button" aria-pressed={on} onClick={() => set((v) => (v.includes(t) ? v.filter((x) => x !== t) : [...v, t]))} className={`press h-7 rounded-full px-3 text-caption font-medium transition-colors duration-150 ${on ? "bg-fg text-surface" : "bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg"}`}>
+          <button key={t} type="button" aria-pressed={on} onClick={() => set((v) => (v.includes(t) ? v.filter((x) => x !== t) : [...v, t]))} className={`h-7 rounded-full px-3 text-caption font-medium transition-colors duration-150 ${on ? "bg-fg text-surface" : "bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg"}`}>
             {t}
           </button>
         )
@@ -239,7 +239,7 @@ export function NewFilms({ films, taste, gallery, onPreview, onChanged }: { film
           </>
         }
         action={
-          <button type="button" onClick={() => void make()} disabled={!films || making} className="press btn btn-ink flex h-9 items-center gap-2 rounded-lg px-3.5 text-[14px] font-medium disabled:opacity-60">
+          <button type="button" onClick={() => void make()} disabled={!films || making} className="btn btn-ink flex h-9 items-center gap-2 rounded-lg px-3.5 text-[14px] font-medium disabled:opacity-60">
             {making ? <Glyph variant="globe" size={15} /> : <ArrowsClockwise size={15} aria-hidden />}
             {making ? "Making…" : "Make 4 films"}
           </button>
@@ -278,7 +278,7 @@ export function NewFilms({ films, taste, gallery, onPreview, onChanged }: { film
           <Grid>
             {making && shelf === "waiting" && [0, 1, 2, 3].map((i) => <MakingCard key={`m${i}`} i={i} />)}
             {shown.map((f, i) => (
-              <li key={f.id} className="rise-in" style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}>
+              <li key={f.id} className="" style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}>
                 <button type="button" onClick={() => setOpen(f.id)} className="card group block w-full text-left">
                   <span className="card-shot">
                     <ScriptPoster bare script={f.script} product={films?.product ?? "Product"} />
@@ -300,7 +300,7 @@ export function NewFilms({ films, taste, gallery, onPreview, onChanged }: { film
           <div className="flex flex-col items-center px-6 py-16 text-center">
             <Snooze title={shelf === "waiting" ? "Nothing to review" : shelf === "kept" ? "Nothing kept yet" : "Nothing passed on"} sub={shelf === "waiting" ? "Four films, each a different kind of film and art direction, made for your product." : "Films you decide on land here, with what you said."} />
             {shelf === "waiting" && (
-              <button type="button" onClick={() => void make()} disabled={!films || making} className="press btn btn-2 -mt-4 h-9 rounded-lg px-4 text-[14px] font-medium">
+              <button type="button" onClick={() => void make()} disabled={!films || making} className="btn btn-2 -mt-4 h-9 rounded-lg px-4 text-[14px] font-medium">
                 Make 4 films
               </button>
             )}
@@ -342,7 +342,7 @@ function Status({ status }: { status: "kept" | "passed" }) {
 function MakingCard({ i }: { i: number }) {
   const line = useWaitLine(true, i * 2)
   return (
-    <li className="rise-in" style={{ animationDelay: `${i * 60}ms` }}>
+    <li className="" style={{ animationDelay: `${i * 60}ms` }}>
       <span className="grid aspect-video place-items-center rounded-xl bg-surface-2 shadow-[0_0_0_1px_var(--line)]">
         <Glyph variant={GLYPHS[i % GLYPHS.length]} size={26} />
       </span>
@@ -447,7 +447,7 @@ function ReviewDialog({ id, list, shelf, films, taste, gallery, onClose, onOpen,
                   }}
                 />
               </div>
-              <button type="button" onClick={() => onPreview(f.script)} className="press mt-5 flex items-center gap-1.5 text-[13px] text-fg-2 transition-colors duration-150 hover:text-fg">
+              <button type="button" onClick={() => onPreview(f.script)} className="mt-5 flex items-center gap-1.5 text-[13px] text-fg-2 transition-colors duration-150 hover:text-fg">
                 Open it in Films
                 <CaretRight size={12} aria-hidden />
               </button>

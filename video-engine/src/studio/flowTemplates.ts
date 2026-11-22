@@ -58,10 +58,11 @@ const MOTIONS: [string, string, string][] = [
 ]
 
 export const FLOW_TEMPLATES: Template[] = [
-  ...MOTIONS.map(([id, name, hint]): Template => ({ id: `flow-${id}`, category: "product-launch", name, hint: `${hint} Made from your product's words and brand by the generator, held to its guardrails.`, scenes: 5, film: true, make: make(told, id) })),
+  ...MOTIONS.map(([id, name, hint]): Template => ({ id: `flow-${id}`, category: "product-launch", group: "motion", name, hint: `${hint} Made from your product's words and brand by the generator, held to its guardrails.`, scenes: 5, film: true, make: make(told, id) })),
   {
     id: "flow-dither",
     category: "product-launch",
+    group: "engine",
     name: "Dither",
     hint: "The hook, then a flower unfolding in dithered pixels of your brand's colours, the mark, a butterfly flapping open, the call. Every scene drawn fresh by the generator.",
     scenes: 5,
@@ -71,6 +72,7 @@ export const FLOW_TEMPLATES: Template[] = [
   {
     id: "flow-cartoon",
     category: "product-launch",
+    group: "engine",
     name: "Cartoon",
     hint: "Flat colour with hand-drawn lines boiling on eights: a blob icon popping, doodles round what it does, a flower drawing itself, the call.",
     scenes: 5,
@@ -80,6 +82,7 @@ export const FLOW_TEMPLATES: Template[] = [
   {
     id: "flow-panels",
     category: "product-launch",
+    group: "engine",
     name: "Panels",
     hint: "Motion graphics in upright panels that split, merge and slide from beat to beat; your features on their buttons, shapes in the rest, a selection drawn round one.",
     scenes: 4,
@@ -89,6 +92,7 @@ export const FLOW_TEMPLATES: Template[] = [
   {
     id: "flow-geometry",
     category: "product-launch",
+    group: "engine",
     name: "Deconstruct",
     hint: "The reference's geometry: glyphs gathering round your hook, dots spreading and stretching into bars, figures rolling, dashes streaming, a dot between two words swelling until it's the frame.",
     scenes: 4,
@@ -108,6 +112,7 @@ export const FLOW_TEMPLATES: Template[] = [
   {
     id: "flow-embed",
     category: "product-launch",
+    group: "engine",
     name: "Embeds",
     hint: "Engines side by side and in a grid, framed in glass: dither beside cartoon, then panels, geometry, satin and dither together, then the call.",
     scenes: 4,

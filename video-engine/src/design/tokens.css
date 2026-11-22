@@ -1,42 +1,44 @@
 /* ======================================================================================================================
-   Video Engine design tokens. Three tiers, each built only from the one above it:
+   Video Engine design tokens (round 40: clean). Three tiers, each built only from the one above it:
 
-   1. Primitives  — raw values: the gray scale (12 steps, swapped per theme), accent, brand, status colours, space,
-                    radius, type, motion, elevation, z-index. Never used by a component directly.
-   2. Semantic    — what a value is FOR: --bg-app, --bg-panel, --text-2, --border-1, --accent, --focus… Components
+   1. Primitives  — raw values: the gray scale (12 steps, swapped per theme), selection blue, brand, status colours,
+                    space, radius, type, motion, elevation, z-index. Never used by a component directly.
+   2. Semantic    — what a value is FOR: --bg-app, --bg-panel, --bg-stage, --text-2, --border-1, --focus… Components
                     use these, so a theme is only a different set of primitives.
-   3. Component   — the few sizes a component family shares: control heights, the sidebar's width, the inspector's.
+   3. Component   — the few sizes a family shares: control heights, the sidebar's width, the editor's bars and tracks.
 
    The older names the app grew up with (--canvas, --surface, --fg-2, --line…) are aliases at the foot of this file,
    pointing at the semantic tier, so every screen follows a change made here.
 
-   Gray steps follow one meaning in both themes (after Radix's scale):
-     1 app ground · 2 panel · 3 subtle fill · 4 hover · 5 pressed/selected · 6 hairline · 7 border · 8 strong border
+   Gray steps mean the same in both themes:
+     1 ground · 2 panel · 3 field / quiet fill · 4 hover · 5 selected · 6 hairline · 7 divider · 8 strong line
      9 solid mark · 10 tertiary text · 11 secondary text · 12 primary text
+   Dark is the home theme (an editor for films: the work's colours read true on it); light is the same system on paper.
    ====================================================================================================================== */
 
 /* ---------------- 1. primitives ---------------- */
 :root {
-  /* gray, light: a hint of warmth, paper rather than screen */
-  --gray-1: #fbfbfa;
+  /* gray, light: neutral paper, no tint */
+  --gray-1: #f6f6f7;
   --gray-2: #ffffff;
-  --gray-3: #f3f3f0;
-  --gray-4: #ecece8;
-  --gray-5: #e4e4df;
-  --gray-6: rgb(28 28 20 / 0.075);
-  --gray-7: rgb(28 28 20 / 0.12);
-  --gray-8: rgb(28 28 20 / 0.2);
-  --gray-9: #8d8d87;
-  --gray-10: #6b6b65; /* 5.2:1 on step 1, 4.7:1 on step 3 */
-  --gray-11: #55554f; /* 7.3:1 */
-  --gray-12: #1b1b19; /* 16:1 */
+  --gray-3: #f0f0f2;
+  --gray-4: #e9e9ec;
+  --gray-5: #e1e1e5;
+  --gray-6: rgb(20 20 24 / 0.07);
+  --gray-7: rgb(20 20 24 / 0.11);
+  --gray-8: rgb(20 20 24 / 0.18);
+  --gray-9: #8f8f97;
+  --gray-10: #6a6a72; /* 5.3:1 on step 1 */
+  --gray-11: #4c4c54; /* 8.4:1 */
+  --gray-12: #17171a; /* 17:1 */
+  --stage-light: #e8e8ec;
 
-  /* accent: the selection, the playhead, focus. One blue. */
-  --blue-9: #0b6bff;
-  --blue-11: #0057d6;
-  --blue-a3: rgb(11 107 255 / 0.1);
+  /* selection: what's picked, the playhead, focus. One blue. */
+  --blue-9: #2f6fef;
+  --blue-11: #1d55c9;
+  --blue-a3: rgb(47 111 239 / 0.12);
 
-  /* the brand: the engine's own art (the mark's trail, the making ring, posters). Never a control. */
+  /* the brand: the engine's own art (the mark's trail, the making ring). Never a control. */
   --brand-1: #3d6bff;
   --brand-2: #8b5cf6;
   --brand-3: #ff6fae;
@@ -62,13 +64,13 @@
   --space-12: 48px;
   --space-16: 64px;
 
-  /* radius: small things are tight, large things are soft */
+  /* radius: controls tight, posters and sheets a little softer, nothing bubbly */
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
-  --radius-2xl: 20px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
   --radius-full: 9999px;
 
   /* type */
@@ -78,25 +80,25 @@
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
-  --tracking-tight: -0.02em;
-  --tracking-display: -0.035em;
+  --tracking-tight: -0.015em;
+  --tracking-display: -0.03em;
 
-  /* motion: short and decisive; the reduced-motion block sets every duration to 0 */
+  /* motion: for the work and for status, never to decorate a control. Hovers change tone, presses don't move */
   --dur-0: 0ms;
-  --dur-1: 120ms;
-  --dur-2: 200ms;
-  --dur-3: 320ms;
-  --dur-4: 500ms;
+  --dur-1: 90ms; /* a tone change under the pointer */
+  --dur-2: 160ms; /* something appearing: a menu, a tooltip */
+  --dur-3: 240ms; /* a sheet or a drawer */
+  --dur-4: 400ms;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-spring: cubic-bezier(0.23, 1, 0.32, 1); /* (no springs: kept as a name, set to the plain ease-out) */
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* elevation: only floating things cast shadows; regions are told apart by tone */
-  --shadow-1: 0 1px 2px rgb(20 20 10 / 0.06);
-  --shadow-2: 0 0 0 1px rgb(20 20 10 / 0.06), 0 4px 12px -4px rgb(20 20 10 / 0.12);
-  --shadow-3: 0 0 0 1px rgb(20 20 10 / 0.07), 0 12px 28px -10px rgb(20 20 10 / 0.18);
-  --shadow-4: 0 0 0 1px rgb(20 20 10 / 0.08), 0 24px 56px -16px rgb(20 20 10 / 0.26);
+  --shadow-1: 0 1px 2px rgb(16 16 20 / 0.06);
+  --shadow-2: 0 0 0 1px rgb(16 16 20 / 0.06), 0 4px 12px -4px rgb(16 16 20 / 0.12);
+  --shadow-3: 0 0 0 1px rgb(16 16 20 / 0.07), 0 12px 28px -10px rgb(16 16 20 / 0.2);
+  --shadow-4: 0 0 0 1px rgb(16 16 20 / 0.08), 0 24px 56px -16px rgb(16 16 20 / 0.28);
 
   /* layers */
   --z-base: 0;
@@ -110,23 +112,23 @@
 }
 
 .dark {
-  /* gray, dark: soft charcoal, never pure black */
-  --gray-1: #0e0e0f;
+  /* gray, dark: near black, neutral, never pure #000 */
+  --gray-1: #0d0d0e;
   --gray-2: #151516;
-  --gray-3: #1b1b1d;
-  --gray-4: #222225;
-  --gray-5: #2a2a2e;
-  --gray-6: rgb(255 255 255 / 0.065);
+  --gray-3: #1c1c1e;
+  --gray-4: #232326;
+  --gray-5: #2c2c30;
+  --gray-6: rgb(255 255 255 / 0.06);
   --gray-7: rgb(255 255 255 / 0.1);
-  --gray-8: rgb(255 255 255 / 0.17);
-  --gray-9: #5f5f66;
-  --gray-10: #8a8a91; /* 5.4:1 on step 2, 4.7:1 on step 4 */
-  --gray-11: #a9a9b0; /* 8:1 */
-  --gray-12: #ededee; /* 16:1 */
+  --gray-8: rgb(255 255 255 / 0.16);
+  --gray-9: #5d5d64;
+  --gray-10: #8d8d95; /* 5.6:1 on step 2 */
+  --gray-11: #b5b5bc; /* 9:1 */
+  --gray-12: #f1f1f2; /* 16:1 */
 
-  --blue-9: #2b8cff;
-  --blue-11: #6cb0ff;
-  --blue-a3: rgb(43 140 255 / 0.14);
+  --blue-9: #4a86ff;
+  --blue-11: #86adff;
+  --blue-a3: rgb(74 134 255 / 0.16);
 
   --green-9: #2fb383;
   --green-11: #52cf9a;
@@ -136,19 +138,19 @@
   --red-11: #ff6b70;
 
   --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-2: 0 0 0 1px rgb(255 255 255 / 0.07), 0 6px 16px -6px rgb(0 0 0 / 0.7);
-  --shadow-3: 0 0 0 1px rgb(255 255 255 / 0.08), 0 16px 36px -12px rgb(0 0 0 / 0.8);
-  --shadow-4: 0 0 0 1px rgb(255 255 255 / 0.09), 0 32px 72px -20px rgb(0 0 0 / 0.9);
+  --shadow-2: 0 0 0 1px rgb(255 255 255 / 0.06), 0 6px 16px -6px rgb(0 0 0 / 0.7);
+  --shadow-3: 0 0 0 1px rgb(255 255 255 / 0.07), 0 16px 36px -12px rgb(0 0 0 / 0.8);
+  --shadow-4: 0 0 0 1px rgb(255 255 255 / 0.08), 0 32px 72px -20px rgb(0 0 0 / 0.9);
 }
 
 /* ---------------- 2. semantic ---------------- */
 :root,
 .dark {
   /* surfaces, from the ground up */
-  --bg-app: var(--gray-1); /* the window: sidebar, rails, editor bars */
-  --bg-panel: var(--gray-2); /* side panels, the page sheet */
-  --bg-stage: var(--gray-3); /* where the work sits in an editor */
-  --bg-subtle: var(--gray-3); /* fields, a quiet fill */
+  --bg-app: var(--gray-1); /* the window: the sidebar, the editor's bar and rail */
+  --bg-panel: var(--gray-2); /* side panels, the page, the timeline, the inspector */
+  --bg-stage: var(--stage-light); /* where the film sits in an editor */
+  --bg-subtle: var(--gray-3); /* fields, a quiet fill, a secondary button */
   --bg-hover: var(--gray-4);
   --bg-selected: var(--gray-5);
   --bg-raised: var(--gray-2); /* menus, popovers, dialogs (with --shadow-3/4) */
@@ -181,9 +183,12 @@
   --brand: linear-gradient(135deg, var(--brand-1), var(--brand-2) 55%, var(--brand-3));
 }
 .dark {
-  --bg-stage: var(--gray-3);
-  --bg-raised: #19191b;
-  --bg-overlay: rgb(0 0 0 / 0.6);
+  --bg-stage: #09090a;
+  --bg-raised: #1a1a1c;
+  --bg-overlay: rgb(0 0 0 / 0.62);
+  /* white on near black: the one primary button reads as the brightest thing in the chrome */
+  --bg-inverse: #f4f4f5;
+  --text-inverse: #0d0d0e;
 }
 
 /* ---------------- 3. component ---------------- */
@@ -194,13 +199,17 @@
   --control-radius: var(--radius-md);
   --card-radius: var(--radius-xl);
   --sheet-radius: var(--radius-xl);
-  --sidebar-w: 240px;
-  --sidebar-w-folded: 64px;
-  --rail-w: 52px;
-  --panel-w: 248px;
-  --inspector-w: 288px;
+  --sidebar-w: 232px;
+  --sidebar-w-folded: 60px;
+  --rail-w: 56px;
+  --panel-w: 296px;
+  --inspector-w: 300px;
   --bar-h: 48px;
-  /* a choice that's picked: ink and an underline that glides to it */
+  /* the editor: the transport under the stage, a track on the timeline, the ruler over the tracks */
+  --transport-h: 44px;
+  --track-h: 34px;
+  --ruler-h: 22px;
+  /* a choice that's picked: ink and a short line under it */
   --option-mark-h: 2px;
 }
 

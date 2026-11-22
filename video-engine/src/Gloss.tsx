@@ -31,7 +31,7 @@ export function DialogHead({ icon, tone, title, sub, onClose, children }: { icon
         {sub && <p className="mt-0.5 text-caption text-fg-3">{sub}</p>}
       </div>
       {children}
-      <button type="button" aria-label="Close" onClick={onClose} className="press grid h-8 w-8 shrink-0 place-items-center rounded-lg text-fg-3 transition-colors duration-150 hover:bg-surface-2 hover:text-fg">
+      <button type="button" aria-label="Close" onClick={onClose} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-fg-3 transition-colors duration-150 hover:bg-surface-2 hover:text-fg">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
           <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
         </svg>

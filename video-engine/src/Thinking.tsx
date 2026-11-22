@@ -147,7 +147,7 @@ export function Making({ progress, title, detail, quotes = true, size = "md", cl
 export function Loading({ label, className = "" }: { /** what's loading, said plainly under the verb */ label?: string; className?: string }) {
   return (
     <div className={`grid min-h-0 flex-1 place-items-center p-6 ${className}`}>
-      <div className="rise-in w-[min(360px,100%)]">
+      <div className="w-[min(360px,100%)]">
         <Making size="md" detail={label} />
       </div>
     </div>

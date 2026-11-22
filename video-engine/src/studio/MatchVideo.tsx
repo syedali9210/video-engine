@@ -99,7 +99,7 @@ export function MatchVideo({ open, onClose, comp, onApply }: { open: boolean; on
                 setOver(false)
                 take(e.dataTransfer.files[0])
               }}
-              className={`press flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-dashed px-4 py-8 text-center ${over ? "border-fg bg-surface-2" : "border-line-strong hover:bg-surface-2"}`}
+              className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-dashed px-4 py-8 text-center ${over ? "border-fg bg-surface-2" : "border-line-strong hover:bg-surface-2"}`}
             >
               <UploadSimple size={22} aria-hidden className="text-fg-2" />
               <span className="text-body font-medium">Drop a video, or choose one</span>
@@ -124,7 +124,7 @@ export function MatchVideo({ open, onClose, comp, onApply }: { open: boolean; on
                         onClick={() => {
                           if (video.current) video.current.currentTime = shots.slice(0, i).reduce((a, x) => a + x, 0) + 0.05
                         }}
-                        className="press min-w-[3px] bg-surface-3 text-micro tabular-nums text-fg-3 hover:bg-fg hover:text-surface"
+                        className="min-w-[3px] bg-surface-3 text-micro tabular-nums text-fg-3 hover:bg-fg hover:text-surface"
                         style={{ flexGrow: d, flexBasis: 0 }}
                       >
                         {d / read.duration > 0.06 ? i + 1 : ""}
@@ -147,7 +147,7 @@ export function MatchVideo({ open, onClose, comp, onApply }: { open: boolean; on
                     role="radio"
                     aria-checked={how === id}
                     onClick={() => setHow(id)}
-                    className={`press rounded-lg p-3 text-left ${how === id ? "bg-surface shadow-[0_0_0_1.5px_var(--fg)] dark:bg-surface-2" : "shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-surface-2"}`}
+                    className={`rounded-lg p-3 text-left ${how === id ? "bg-surface shadow-[0_0_0_1.5px_var(--fg)] dark:bg-surface-2" : "shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-surface-2"}`}
                   >
                     <span className="block text-body font-medium">{name}</span>
                     <span className="mt-0.5 block text-caption text-fg-3">{hint}</span>
