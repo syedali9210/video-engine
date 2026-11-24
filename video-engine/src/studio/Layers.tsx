@@ -19,7 +19,7 @@ import {
   SquaresFour,
   TextT,
   X,
-} from "@phosphor-icons/react"
+} from "../icons"
 import { DEVICES, type DeviceId } from "../devices"
 import { ANIMS, byId } from "../registry"
 import { Dialog, IconButton, type Icon } from "../ui"

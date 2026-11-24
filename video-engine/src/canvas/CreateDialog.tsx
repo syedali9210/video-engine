@@ -4,7 +4,7 @@
 // its live pages: the cards and the layer thumbnails both use it.
 import { DialogHead } from "../Gloss"
 import { useEffect, useMemo, useState, type CSSProperties } from "react"
-import { ArrowsClockwise, Plus, X, FrameCorners } from "@phosphor-icons/react"
+import { ArrowsClockwise, Plus, X, FrameCorners } from "../icons"
 import { Button, Dialog, IconButton, Switch, Select } from "../ui"
 import { HARMONIES, contrast, hex, lch, matchLook, type Harmony } from "../theme"
 import { layersCss } from "../studio/paint"

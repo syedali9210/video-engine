@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { AppleLogo, MagnifyingGlass } from "@phosphor-icons/react";
+import { AppleLogo, MagnifyingGlass } from "./icons";
 
 export type DeviceId = "iphone" | "duo" | "ipad" | "macbook";
 /** Foldables only: cover screen, half open (the app keeps to one half, away from the crease), or the inner screen. */

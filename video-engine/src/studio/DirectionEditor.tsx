@@ -9,7 +9,7 @@
 // A storyboard of the film it makes updates as you change it. Saved on the engine's server, it joins the Artist's
 // directions (and the MCP's).
 import { useEffect, useMemo, useState } from "react"
-import { Check, ImageSquare, Trash, UploadSimple, WarningCircle } from "@phosphor-icons/react"
+import { Check, ImageSquare, Trash, UploadSimple, WarningCircle } from "../icons"
 import { SliderField, field } from "../controls"
 import { HARMONIES, accentOf, hex, lch } from "../theme"
 import { Button, IconButton, Segmented, Select } from "../ui"
@@ -160,7 +160,7 @@ export function DirectionEditor({ brief, own, setOwn, onUse }: { brief: Brief; o
         <Row label="Harmony">
           <span className="flex flex-wrap gap-1">
             {HARMONIES.map((h) => (
-              <button key={h.id} type="button" aria-pressed={d.harmony === h.id} title={h.hint} onClick={() => set({ harmony: h.id })} className={`h-7 rounded-md px-2.5 text-caption font-medium ${d.harmony === h.id ? "bg-fg text-surface" : "text-fg-2 hover:bg-surface-2"}`}>
+              <button key={h.id} type="button" aria-pressed={d.harmony === h.id} title={h.hint} onClick={() => set({ harmony: h.id })} className={`h-7 rounded-md px-2.5 text-caption font-medium ${d.harmony === h.id ? "bg-inverse text-fg" : "text-fg-2 hover:bg-surface-2"}`}>
                 {h.name}
               </button>
             ))}

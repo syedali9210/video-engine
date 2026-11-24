@@ -36,7 +36,7 @@ import {
   TextT,
   CornersIn,
   CornersOut,
-} from "@phosphor-icons/react"
+} from "../icons"
 import { field } from "../controls"
 import { ANIMS, byId, htmlUrl, withDefaults, type Values } from "../registry"
 import { Button, IconButton, MenuItem, Popover, Segmented, closePopover, useMedia, type Icon } from "../ui"

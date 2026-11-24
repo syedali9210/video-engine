@@ -2,7 +2,7 @@
 // picked its kind, its handles on a small copy of the frame, its stops on a bar, its opacity and blend, and how it moves:
 // drifting by itself (a video sees that) or following the pointer (an interactive page sees that).
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as RPE } from "react"
-import { ArrowDown, ArrowUp, Check, Copy, DotsThree, Eye, EyeSlash, Plus, Swatches, Trash, X } from "@phosphor-icons/react"
+import { ArrowDown, ArrowUp, Check, Copy, DotsThree, Eye, EyeSlash, Plus, Swatches, Trash, X } from "../icons"
 import { SliderField, field } from "../controls"
 import { IconButton, Popover, Segmented, closePopover, Select } from "../ui"
 import { BLENDS, DRIFTS, PAINT_KINDS, PAINT_PRESETS, colourAt, drawPaints, newPaint, rgba, stackCss, type Paint, type PaintKind, type Pt, type Stop } from "./paint"

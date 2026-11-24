@@ -3,7 +3,7 @@
 // every scene by the same amount so the film runs as long, or gives each scene the length of one shot, so the film
 // cuts where the video cuts.
 import { useEffect, useRef, useState } from "react"
-import { FilmSlate, UploadSimple, WarningCircle, X } from "@phosphor-icons/react"
+import { FilmSlate, UploadSimple, WarningCircle, X } from "../icons"
 import { SliderField } from "../controls"
 import { Button, Dialog, IconButton } from "../ui"
 import { total, uid, type Comp } from "./comp"

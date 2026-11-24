@@ -1,11 +1,11 @@
-// The frame every place sits in. On a desktop a sidebar on the ground is how you move around: New and Search first,
-// then Home, Product, Films, Creatives and (on this machine) the Lab, what you opened lately, and you. Beside it, Home
-// and the galleries are pages on one sheet (a title, one line, one action, then the work drawn big). Opening something
-// goes full-screen into its editor, whose toolbar starts with the way back.
-import { createContext, startTransition, useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
-import { ArrowLeft, Flask, FrameCorners, GearSix, Gradient, House, MagnifyingGlass, Plus, SidebarSimple, Tray, Package } from "@phosphor-icons/react"
+// The frame every place sits in. On a desktop a sidebar on the ground is how you move around, most important first:
+// New video (the one bright button), then the places (Home, your Brand kit), and Settings at its foot; Search sits by
+// the mark. Beside it, a page on one sheet. Opening something goes full-screen into its editor, whose bar starts with
+// the way back.
+import { createContext, startTransition, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { ArrowLeft, GearSix, House, MagnifyingGlass, Plus, SidebarSimple, Package } from "./icons"
 import type { Icon } from "./ui"
-import { Logo, Popover, Tip, rove } from "./ui"
+import { Logo, MARK, Popover, Tip, rove } from "./ui"
 
 /** On a desktop the island carries the places, so a left panel's own top shows only its actions (or nothing): the
     panel is the place's content, never navigation. */
@@ -25,27 +25,30 @@ export function BrandRow({ children }: { children?: ReactNode }) {
   )
 }
 
-export type Space = "home" | "product" | "creatives" | "shaders" | "lab"
-/** The places, named for what's in them. */
+/** Where you can be. "lab" is the engine's own workshop: on this machine only, opened with ?lab, never in the nav. */
+export type Space = "home" | "product" | "lab"
+/** The places in the nav, most used first, named for what's in them. */
 export const SPACES: { id: Space; name: string; icon: Icon }[] = [
   { id: "home", name: "Home", icon: House },
-  // your product's kit and the Lab live on the engine's server, with your files and keys: a build for the web leaves them out
-  ...(import.meta.env.DEV ? [{ id: "product" as const, name: "Product", icon: Package }] : []),
-  { id: "creatives", name: "Creatives", icon: FrameCorners },
-  // moving gradients, gradient shapes, liquid logos and 3D scenes, made into videos
-  { id: "shaders", name: "Shaders", icon: Gradient },
-  ...(import.meta.env.DEV ? [{ id: "lab" as const, name: "Lab", icon: Flask }] : []),
+  // your product's kit lives on the engine's server, with your files: a build for the web leaves it out
+  ...(import.meta.env.DEV ? [{ id: "product" as const, name: "Brand kit", icon: Package }] : []),
 ]
 
-/** The engine's mark, alive: a dot on an ease-out arc and its two ghosts. Under the pointer the ghosts fall back
-    along the arc (the trail lengthens); when it dances (`dance` changes) the dot runs the arc again and lands. Still
-    under reduced motion. */
+/** The engine's mark, alive: when it dances (`dance` changes: the engine finished something) the two slits run into
+    the play again, one after the other. Still under reduced motion. */
 export function LiveLogo({ size = 22, dance = 0 }: { size?: number; dance?: number }) {
+  const id = `ll${useId().replace(/:/g, "")}`
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden className={`live-logo shrink-0 text-fg ${dance ? "dancing" : ""}`} key={dance}>
-      <circle className="g2" cx="5" cy="18" r="2.1" fill="currentColor" opacity=".3" />
-      <circle className="g1" cx="9.8" cy="13.6" r="3" fill="currentColor" opacity=".58" />
-      <circle className="dot" cx="16.4" cy="8.6" r="4.6" fill="currentColor" />
+      <defs>
+        <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+          <path d={MARK.play} fill="#fff" stroke="#fff" strokeWidth="1.7" strokeLinejoin="round" />
+          {MARK.slits.map((s, i) => (
+            <rect key={i} className={`slit s${i}`} x="-1" y={s.y} width={s.w + 1} height={s.h} rx={s.h / 2} fill="#000" />
+          ))}
+        </mask>
+      </defs>
+      <rect width="24" height="24" fill="currentColor" mask={`url(#${id})`} />
     </svg>
   )
 }
@@ -60,10 +63,10 @@ export type RecentItem = { id: string; name: string; thumb?: string; onOpen: () 
 
 const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl "
 
-/** The sidebar: the app's navigation, on the ground beside the page. The mark and the name (home), Search, New, the
-    places (the one you're in on a soft fill), and at its foot the settings. Folded it keeps only glyphs, each naming
-    itself on hover. */
-export function Sidebar({ at, go, onSearch, review, newMenu, meMenu, collapsed, onCollapse, onLogo, dance }: { at: Space; go: (s: Space) => void; onSearch: () => void; /** what's waiting for a verdict (the Lab's, so only on this machine) */ review?: { count: number; open: boolean; toggle: () => void }; newMenu: ReactNode; /** the settings: the theme, tips, shortcuts */ meMenu: ReactNode; recent?: RecentItem[]; collapsed: boolean; onCollapse: (c: boolean) => void; /** five quick clicks on the mark */ onLogo?: () => void; dance?: number }) {
+/** The sidebar: the app's navigation, on the ground beside the page. Most important first: New video (the one bright
+    button: it opens the ways to start), the places (the one you're in on a soft fill), Settings at its foot. Search sits
+    beside the mark (⌘K). Folded it keeps only glyphs, each naming itself on hover. */
+export function Sidebar({ at, go, onSearch, newMenu, meMenu, collapsed, onCollapse, onLogo, dance }: { at: Space; go: (s: Space) => void; onSearch: () => void; /** the ways to start a video */ newMenu: ReactNode; /** the settings: the theme, tips, shortcuts */ meMenu: ReactNode; collapsed: boolean; onCollapse: (c: boolean) => void; /** five quick clicks on the mark */ onLogo?: () => void; dance?: number }) {
   // the place you pressed lights at once; the page follows (it renders after the light has moved)
   const [want, setWant] = useState<Space | null>(null)
   useEffect(() => setWant(null), [at])
@@ -83,6 +86,13 @@ export function Sidebar({ at, go, onSearch, review, newMenu, meMenu, collapsed, 
     ) : (
       node
     )
+  const search = (
+    <Tip label="Search" kbd={`${MOD}K`} side={collapsed ? "right" : "bottom"}>
+      <button type="button" aria-label="Search" onClick={onSearch} className={collapsed ? "nav-item" : "side-icon"}>
+        <MagnifyingGlass aria-hidden />
+      </button>
+    </Tip>
+  )
   return (
     <aside className="sidebar" data-collapsed={collapsed} aria-label="Video Engine">
       <div className="side-top">
@@ -100,54 +110,34 @@ export function Sidebar({ at, go, onSearch, review, newMenu, meMenu, collapsed, 
                 onLogo?.()
               } else goTo("home")
             }}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg transition-colors duration-100 hover:bg-hover"
+            className="side-mark"
           >
-            <LiveLogo size={22} dance={dance} />
+            <LiveLogo size={20} dance={dance} />
+            <Wordmark className="side-label" />
           </button>,
         )}
-        <Wordmark className="side-label" />
-        <span className="side-hide ml-auto">
+        <span className="side-hide ml-auto flex items-center gap-0.5">
+          {search}
           <Tip label="Close the sidebar" kbd={"Ctrl \\"} side="bottom">
-            <button type="button" aria-label="Close the sidebar" onClick={() => onCollapse(true)} className="grid h-8 w-8 place-items-center rounded-lg text-fg-3 transition-colors duration-100 hover:bg-hover hover:text-fg">
-              <SidebarSimple size={17} aria-hidden />
+            <button type="button" aria-label="Close the sidebar" onClick={() => onCollapse(true)} className="side-icon">
+              <SidebarSimple aria-hidden />
             </button>
           </Tip>
         </span>
       </div>
 
-      <div className="nav-list">
-        {tip(
-          "Search",
-          <button type="button" onClick={onSearch} className="nav-item">
-            <MagnifyingGlass aria-hidden />
-            <span className="side-label">Search</span>
-            <span className="kbd-hint side-hide">{MOD}K</span>
-          </button>,
-          `${MOD}K`,
-        )}
-        {tip(
-          "New",
-          <button type="button" popoverTarget="side-new" className="nav-item">
-            <Plus aria-hidden />
-            <span className="side-label">New</span>
-          </button>,
-        )}
-        {review &&
-          tip(
-            review.count ? `${review.count} to review` : "Inbox",
-            <button type="button" aria-expanded={review.open} onClick={review.toggle} className="nav-item">
-              <Tray aria-hidden />
-              <span className="side-label">Inbox</span>
-              {review.count > 0 && <span className="nav-count">{review.count}</span>}
-            </button>,
-          )}
-      </div>
-      <Popover id="side-new" side="right" align="start" label="New">
+      {tip(
+        "New video",
+        <button type="button" popoverTarget="side-new" className="side-new">
+          <Plus weight="bold" aria-hidden />
+          <span className="side-label">New video</span>
+        </button>,
+      )}
+      <Popover id="side-new" side="right" align="start" label="New video">
         {newMenu}
       </Popover>
 
-      <span className="side-gap" aria-hidden />
-      <nav aria-label="Places" className="nav-list">
+      <nav aria-label="Places" className="nav-list mt-5">
         {SPACES.map((s) => (
           <span key={s.id} className="contents">
             {tip(
@@ -159,6 +149,7 @@ export function Sidebar({ at, go, onSearch, review, newMenu, meMenu, collapsed, 
             )}
           </span>
         ))}
+        {collapsed && search}
       </nav>
 
       <div className="mt-auto pt-2">

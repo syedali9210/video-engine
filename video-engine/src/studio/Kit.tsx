@@ -2,7 +2,7 @@
 // in. Titles with their exact animation (dropped, a title with a custom animation the inspector edits), backgrounds (a
 // ground and its lights), whole shots (a new scene). Narrowed to one kind of film by its category.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { BookOpen, FilmSlate } from "@phosphor-icons/react"
+import { BookOpen, FilmSlate } from "../icons"
 import { CATEGORIES, type KitGround, type KitItem, type KitTitle } from "../refs"
 import { CategoryChips } from "../shell"
 import { Button } from "../ui"

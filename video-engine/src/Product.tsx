@@ -4,7 +4,7 @@
 // site's main button, then its screens). Then pick a template: its fit report says what won't fit before anything
 // renders, and the film opens with the product in every slot.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from "react"
-import { ArrowSquareOut, Check, Crosshair, Globe, Plus, Trash, UploadSimple, WarningCircle } from "@phosphor-icons/react"
+import { ArrowSquareOut, Check, Crosshair, Globe, Plus, Trash, UploadSimple, WarningCircle } from "./icons"
 import { field } from "./controls"
 import { Button, IconButton, Select } from "./ui"
 import { Page, PageSection, PageTitle } from "./shell"
@@ -184,8 +184,8 @@ export function ProductPage({ templates, onMake, onPlan, onBatch, onOpenFilm }: 
   return (
     <Page label="Product">
       <PageTitle
-        title={kit?.words.name || kit?.name || "Your product"}
-        sub="Everything a film needs about your product, kept once: drop it in, and every film and every template takes it."
+        title={kit?.words.name || kit?.name || "Brand kit"}
+        sub="Your product's name, screens, words and colours, kept once. Every video and template takes them."
         actions={
           <span className="flex items-center gap-2">
             {kits.length > 0 && (

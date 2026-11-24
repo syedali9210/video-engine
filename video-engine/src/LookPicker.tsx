@@ -2,7 +2,7 @@
 // or one picked), one look per harmony drawn as a tiny frame (ground, light, a device in its case or finish, the
 // type), another round of them, and whether the devices go in a case.
 import { useMemo, useState } from "react"
-import { ArrowsClockwise, Eyedropper, Plus, Prohibit } from "@phosphor-icons/react"
+import { ArrowsClockwise, Eyedropper, Plus, Prohibit } from "./icons"
 import { Button, Switch } from "./ui"
 import { HARMONIES, hex, lch, looksFor, type Look } from "./theme"
 import { FINISHES } from "./studio/finishes"

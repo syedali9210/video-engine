@@ -3,7 +3,7 @@
 // you praise is weighed up, and your "could be better" notes become rules every new film is checked against. The
 // lab's Learning tab lists every review.
 import { useState } from "react"
-import { Check, ChatCircleText, WarningCircle } from "@phosphor-icons/react"
+import { Check, ChatCircleText, WarningCircle } from "../icons"
 import { field } from "../controls"
 import { Button, Segmented } from "../ui"
 import type { Comp } from "./comp"

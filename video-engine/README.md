@@ -1,38 +1,35 @@
 # Video Engine
 
-Launch films and creatives of your product. A film starts from a template or is directed by the Artist, and is edited
-scene by scene with your product live on 3D iPhone, iPad and MacBook mockups, then exported as a video or a still.
-Creatives (a hero, a bento, a poster, a post) are made on a canvas, layer by layer.
+A launch video of your product. A video starts from a template (every one playing on Home, made from your product) or
+is directed by the Artist, and is edited scene by scene with your product live on 3D iPhone, iPad and MacBook mockups,
+then exported as a video or a still.
 
 ```bash
 npm install
-npm run dev      # http://localhost:5180
-npm run check    # the engine's self-checks
-npm run build    # the site, without the Lab
+npm run dev       # http://localhost:5180
+npm run previews  # Home's template videos (public/previews), made from your product: run with the dev server up
+npm run check     # the engine's self-checks
+npm run build     # the site
 ```
+
+What the redesign (round 41, "focus") took out of the app, why, and how to bring each piece back:
+[`removal.md`](removal.md). How every screen is built: [`DESIGN-SYSTEM.md`](DESIGN-SYSTEM.md).
 
 ## Places
 
-The sidebar on the left holds **New**, Search (Ctrl K), the Inbox and the places; Ctrl \ folds it to its glyphs.
+The sidebar holds, most important first: **New video** (from a template, let the Artist direct, or blank), **Home**,
+**Brand kit**, and Settings at its foot. Search sits beside the mark (Ctrl K). Ctrl \ folds it to its glyphs.
 
-- **Home**: one composer that finds or starts anything, the ways to start under it, a three-step guide to your first
-  film, what's waiting for a verdict, what to pick up again (your film, your canvas, your product), templates and your
-  review links.
-- **Product**: drop your screens, a recording, the logo and the words once; every film and template takes them.
-- **Films**: continue your film, or start from a template by kind (product launch, feature, demo, brand, social, device
-  mockup). Opening one goes into the Studio.
-- **Creatives**: continue your canvas, or start from a layout. Opening one goes into the Canvas.
-- **Shaders**: moving gradients (ShaderGradient's look), gradients on 3D shapes (stacked slabs, glass discs, pills, an
-  orb, a ring, bento tiles), logos and words in liquid metal, and React Three Fiber scenes, rendered as videos that
-  loop. *Make new ones* builds them by rule from a mood or your brand's colour; open one to tune it live, render it,
-  then download it or *Use in film* (it goes full frame at the back of the scene you're on). Rendering needs the dev
-  server; the rules, the placement guide for shape gradients and the pipeline are in
-  [src/shader/SHADERS.md](src/shader/SHADERS.md).
-- **Lab** (on your machine only, see below).
+- **Home**: at the top, your video playing, to continue editing it. Then the templates, a row per type that scrolls
+  sideways (its arrows, a hairline between rows), each its own video playing in its own shape; a name shows when you
+  point at one, a click previews it big with the one button that uses it. Above them: the search on the left, the
+  type and the shape as menus on the right.
+- **Brand kit**: drop your screens, a recording, the logo and the words once; every video and template takes them.
+- **The Lab** (on your own machine only, at `/?lab`): the engine's workshop: template ideas, new films to judge,
+  directing briefs, replicating a film, what it learned. Not in the nav.
 
-Your product's screen on the devices is a component from the library (`src/animations/`): **Switch** on Films and
-Creatives, or the name at the top of the Studio, picks another. Tuning components and building screens from them is
-the Components app's job ([../components](../components)).
+The sections below describe the engine in depth. Where they mention Creatives, the Canvas, Shaders or the Inbox as
+places in the app, see `removal.md`: their code is kept, their screens are out of the app.
 
 ## The Lab runs on your machine only
 

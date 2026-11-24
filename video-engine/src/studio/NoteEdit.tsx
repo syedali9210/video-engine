@@ -1,7 +1,7 @@
 // A note to the film in plain words ("make the intro punchier", "end on the logo, not the phone"): the Work API rewrites
 // the film's script, and what changed is shown before it's taken, shot by shot, before and after, with why.
 import { useState } from "react"
-import { ChatCircleText } from "@phosphor-icons/react"
+import { ChatCircleText } from "../icons"
 import { field } from "../controls"
 import { Button, IconButton, Popover } from "../ui"
 import { Glyph } from "../Thinking"

@@ -74,7 +74,10 @@
   --radius-full: 9999px;
 
   /* type */
-  --font-ui: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Inter for every control and line of the app (its optical sizes: text cuts small, display cuts large; a single-storey
+     a and round quotes), and Instrument Serif for the title of a page: the one place the app speaks up */
+  --font-ui: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-ui-features: "cv11", "ss03";
   --font-code: "Geist Mono", ui-monospace, "SF Mono", "Cascadia Code", monospace;
   --font-display: "Instrument Serif", ui-serif, Georgia, serif;
   --weight-regular: 400;
@@ -89,6 +92,7 @@
   --dur-2: 160ms; /* something appearing: a menu, a tooltip */
   --dur-3: 240ms; /* a sheet or a drawer */
   --dur-4: 400ms;
+  --dur-slide: 300ms; /* a tab's line sliding to the next pick */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-spring: cubic-bezier(0.23, 1, 0.32, 1); /* (no springs: kept as a name, set to the plain ease-out) */
@@ -154,7 +158,12 @@
   --bg-hover: var(--gray-4);
   --bg-selected: var(--gray-5);
   --bg-raised: var(--gray-2); /* menus, popovers, dialogs (with --shadow-3/4) */
-  --bg-inverse: var(--gray-12); /* the one primary action per view */
+  /* the one primary action per view, and what's picked in a set of choices: a tone, never black on paper or white on
+     the dark (a dim white in light, a dim black in dark), its words in the ordinary ink */
+  --bg-inverse: #e4e4e9;
+  --bg-inverse-hover: #dadae0;
+  /* the edge that lifts a primary fill off the page: a hairline on paper, a top light on the dark */
+  --primary-edge: inset 0 0 0 1px rgb(20 20 24 / 0.05), 0 1px 1px rgb(20 20 24 / 0.04);
   --bg-overlay: rgb(0 0 0 / 0.45); /* behind a dialog */
 
   /* text */
@@ -162,7 +171,7 @@
   --text-2: var(--gray-11);
   --text-3: var(--gray-10);
   --text-disabled: var(--gray-9);
-  --text-inverse: var(--gray-2);
+  --text-inverse: var(--gray-12);
 
   /* lines */
   --border-1: var(--gray-6); /* hairline: only where tone can't separate */
@@ -186,9 +195,11 @@
   --bg-stage: #09090a;
   --bg-raised: #1a1a1c;
   --bg-overlay: rgb(0 0 0 / 0.62);
-  /* white on near black: the one primary button reads as the brightest thing in the chrome */
-  --bg-inverse: #f4f4f5;
-  --text-inverse: #0d0d0e;
+  /* a dim black: lighter than the panel it sits on, never white */
+  --bg-inverse: #2e2e33;
+  --bg-inverse-hover: #38383e;
+  --primary-edge: inset 0 1px 0 rgb(255 255 255 / 0.06), inset 0 0 0 1px rgb(255 255 255 / 0.04);
+  --text-inverse: var(--gray-12);
 }
 
 /* ---------------- 3. component ---------------- */
@@ -229,8 +240,8 @@
   --sel: var(--selection);
   --sel-ink: var(--selection-text);
   /* "accent" was the ink of a primary button, a switch that's on, a slider's fill */
-  --accent: var(--text-1);
-  --accent-hover: var(--text-1);
+  --accent: var(--text-2);
+  --accent-hover: var(--text-2);
   --accent-ink: var(--text-1);
   --accent-soft: var(--border-1);
   --good: var(--success);
@@ -239,7 +250,7 @@
   --warn-ink: var(--warning-text);
   --bad: var(--danger);
   --bad-ink: var(--danger-text);
-  --on-accent: var(--text-inverse);
+  --on-accent: var(--gray-2);
   --scrim: var(--bg-overlay);
   --sh-md: var(--shadow-3);
   --sh-lg: var(--shadow-4);
@@ -247,7 +258,8 @@
   --btn-ink-sh: none;
   --btn-2: var(--bg-subtle);
   --btn-2-sh: none;
-  --tip-bg: var(--gray-12);
-  --tip-fg: var(--gray-2);
+  /* a tooltip is a raised surface like a menu: never a black chip on paper or a white one on the dark */
+  --tip-bg: var(--bg-raised);
+  --tip-fg: var(--text-1);
   --veil: var(--bg-app);
 }

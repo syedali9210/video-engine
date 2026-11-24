@@ -29,6 +29,8 @@ next scene, which is everything the generator exists to prevent.
      - `geometry`: `numbers`, `words` or a `reveal` pair.
    - Cuts come from the transition engine (`src/studio/transitions.ts`); set one by hand only for a reason.
    - Templates for every style and engine are in `src/studio/flowTemplates.ts`.
+   - Home plays every template as its own video (`public/previews/<id>.mp4`): after adding or changing a template, make
+     its preview again with `npm run previews -- <id>` (the dev server must be up).
    - `dur` is a minimum. The generator lengthens every scene until its own animation has finished and held, so never
      shorten one to make a length: change the plan.
    - Example: `.engine-data/films/plans/video-engine-launch-v2.json`.

@@ -8,12 +8,13 @@ import { cutFor, snapToBeats } from "./story"
 import { cutdown, reframe, type Focus } from "./formats"
 import FOCUS from "./lib/focus.json"
 import { serverMedia } from "./export"
-import { useRef, useState, type ReactNode } from "react"
-import { ArrowCounterClockwise, BookOpen, CaretRight, Plus, CursorClick, DeviceMobile, DeviceTablet, DownloadSimple, Eyedropper, FilmSlate, FilmStrip, ImageSquare, Laptop, MagicWand, Palette, Sparkle, UploadSimple, WarningCircle, X } from "@phosphor-icons/react"
+import { useContext, useRef, useState, type ReactNode } from "react"
+import { AllSettings } from "./allSettings"
+import { ArrowCounterClockwise, BookOpen, CaretRight, Globe, Plus, CursorClick, DeviceMobile, DeviceTablet, DownloadSimple, Eyedropper, FilmSlate, FilmStrip, ImageSquare, Laptop, MagicWand, Palette, Sparkle, UploadSimple, WarningCircle, X } from "../icons"
 import { DEVICES, type DeviceId, type Posture } from "../devices"
 import { EaseEditor, ParamRow, SliderField, field, groupSchema } from "../controls"
 import { byId, withDefaults } from "../registry"
-import { Button, Dialog, IconButton, Popover, Segmented, Switch, closePopover, rove, type Icon, Select } from "../ui"
+import { Button, Dialog, IconButton, Popover, Segmented, Switch, WordTabs, closePopover, rove, type Icon, Select } from "../ui"
 import {
   EFFECTS,
   ENTERS,
@@ -24,6 +25,7 @@ import {
   type Transition,
   device as newDevice,
   devicesOf,
+  sceneLabel,
   total,
   VIEW,
   moving,
@@ -111,8 +113,9 @@ const folds: Record<string, boolean> = (() => {
 
 /** A titled group of settings that folds. `fold`: closed until it's opened (what fewer people need); the title opens
     and closes it, and it's remembered. */
-export function Section({ title, aside, children, fold = false }: { title: string; aside?: ReactNode; children: ReactNode; fold?: boolean }) {
+export function Section({ title, aside, children, fold = false, more = false }: { title: string; aside?: ReactNode; children: ReactNode; fold?: boolean; /** fine-tuning: only with "All settings" on */ more?: boolean }) {
   const [open, setOpen] = useState(() => folds[title] ?? !fold)
+  const all = useContext(AllSettings)
   const toggle = () => {
     folds[title] = !open
     setOpen(!open)
@@ -122,6 +125,7 @@ export function Section({ title, aside, children, fold = false }: { title: strin
       // private window: it just isn't remembered
     }
   }
+  if (more && !all) return null
   return (
     <section aria-label={title} className="insp-section break-inside-avoid px-4 [.cols_&]:shadow-none">
       <div className="flex min-h-11 items-center justify-between gap-2">
@@ -281,8 +285,10 @@ export type InspectorCtx = {
   /** a scene of a film rendered on its own (small and quick, a moment either side): its video's address; `progress`
       hears how far the render has got (0–1) */
   previewScene?: (c: Comp, i: number, progress?: (f: number) => void) => Promise<string>
+  /** a picked title has its own bar on the stage (face, size, weight, alignment): the inspector leaves those out */
+  bar?: boolean
   /** open one of the editor's drawers (the transitions, for the cut into the picked scene) */
-  openDrawer?: (d: "transitions" | "add" | "templates" | "kit") => void
+  openDrawer?: (d: "transitions" | "templates" | "text" | "media" | "elements") => void
 }
 
 // which tab a layer opens on: the last one picked (Raylight keeps it as you go from layer to layer)
@@ -290,6 +296,22 @@ let lastTab: "design" | "animate" = "design"
 
 export function StudioInspector(x: InspectorCtx) {
   const { comp, sel } = x
+  // what's used most, until you ask for everything (remembered)
+  const [all, setAll] = useState(() => {
+    try {
+      return localStorage.getItem("anim-engine:all-settings") === "1"
+    } catch {
+      return false
+    }
+  })
+  const flipAll = () => {
+    setAll(!all)
+    try {
+      localStorage.setItem("anim-engine:all-settings", all ? "0" : "1")
+    } catch {
+      // a private window: it just isn't remembered
+    }
+  }
   const [tab, setTabState] = useState(lastTab)
   const setTab = (t: "design" | "animate") => {
     lastTab = t
@@ -311,7 +333,16 @@ export function StudioInspector(x: InspectorCtx) {
     ) : moving(l) ? (
       <LayerTabs {...x} scene={scene} l={l} tab={tab} setTab={setTab} />
     ) : null
-  return <div className={x.cols ? "cols columns-2 gap-0 [column-rule:1px_solid_var(--line)]" : ""}>{body}</div>
+  return (
+    <AllSettings.Provider value={all}>
+      <div className={x.cols ? "cols columns-2 gap-0 [column-rule:1px_solid_var(--line)]" : ""}>{body}</div>
+      <div className="px-4 pb-5 pt-3">
+        <button type="button" aria-pressed={all} onClick={flipAll} className="insp-all">
+          {all ? "Fewer settings" : "All settings"}
+        </button>
+      </div>
+    </AllSettings.Provider>
+  )
 }
 
 /** A moving layer's two tabs: Design (what it is, where, how it looks) and Animate (its In, Out and animations). */
@@ -391,7 +422,7 @@ export function inspectorTitle(comp: Comp, sel: Sel) {
   if (sel.layer === BG) return "Background"
   const s = comp.scenes.find((x) => x.id === sel.scene)
   const l = s?.layers.find((y) => y.id === sel.layer)
-  return l ? layerName(l) : (s?.name ?? "Scene")
+  return l ? layerName(l) : sceneLabel(s?.name ?? "Scene")
 }
 
 /** Devices to one side of the frame: the components and pictures move over to the other side, so they sit beside it. */
@@ -444,9 +475,9 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
   const generated = cut?.anim === "film-flow"
   return (
     <>
-      <Section title="Scene" aside={`${i + 1} of ${comp.scenes.length} · ${total(comp).toFixed(1)}s in all`}>
+      <Section title="Scene">
         <Stack>
-          <input aria-label="Scene name" value={scene.name} onChange={(e) => set({ name: e.target.value })} className={`${field} h-8 w-full px-2.5 text-body`} />
+          <input aria-label="Scene name" value={sceneLabel(scene.name)} onChange={(e) => set({ name: e.target.value })} className={`${field} h-8 w-full px-2.5 text-body`} />
           {generated ? (
             <p className="flex items-baseline justify-between text-body">
               <span className="text-fg-2">Length</span>
@@ -494,7 +525,7 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
 
       {!generated && (
       <>
-      <Section title="Devices" aside="matched in scale">
+      <Section title="Devices" more>
         <div className="grid grid-cols-3 gap-1">
           {SLOTS.map(({ value: slot, label }) => {
             const l = scene.layers.find((y): y is DeviceLayer => y.kind === "device" && y.slot === slot)
@@ -575,6 +606,7 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
 
       <Section
         title="Camera"
+        more={!devs.length}
         aside={
           moved ? (
             <button type="button" onClick={() => setCam({ yaw: 0, elev: 0, zoom: 1, fov: null, pitch: undefined, roll: undefined })} className="flex items-center gap-1 rounded text-caption font-medium text-fg-2 hover:text-fg">
@@ -611,7 +643,7 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
         <Hint>On the stage: drag to turn it, Alt-drag to tilt and roll it, scroll to come closer.</Hint>
       </Section>
 
-      <Section title="Move">
+      <Section title="Move" more>
         <Choices<MotionId> label="Camera move" value={scene.move} options={MOTIONS} set={(m) => set({ move: m })} cols={3} show={5} />
         <Hint>{move?.hint}</Hint>
         <More label="Turns during the shot" open={!!(turnBy && (turnBy.yaw || turnBy.pitch || turnBy.roll))}>
@@ -651,7 +683,7 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
       <FlatCamera {...x} scene={scene} />
 
       {devs.some((d) => d.device !== "duo") && (
-        <Section title="Teardown" aside="the device in parts" fold>
+        <Section title="Teardown" more>
           <Segmented
             full
             size="sm"
@@ -671,7 +703,7 @@ function ScenePanel(x: InspectorCtx & { scene: Scene }) {
 
       <SceneLookSection {...x} scene={scene} />
 
-      <Section title="Scene effects" aside={anyFx(scene.fx) ? "this scene's own" : undefined} fold>
+      <Section title="Scene effects" aside={anyFx(scene.fx) ? "this scene's own" : undefined} more>
         <FxFields fx={scene.fx ?? {}} set={(fx) => set({ fx: anyFx(fx) ? fx : undefined })} idp={`sfx-${scene.id}`} />
         <Hint>Over the finished shot, live screens included. They go on top of the effects every scene has (Background).</Hint>
       </Section>
@@ -693,6 +725,7 @@ function FlatCamera(x: InspectorCtx & { scene: Scene }) {
   return (
     <Section
       title="Flat camera"
+      more
       fold
       aside={
         moved ? (
@@ -873,7 +906,7 @@ function DevicePanel(x: InspectorCtx & { scene: Scene; l: DeviceLayer }) {
           )}
         </div>
       </Section>
-      <Section title="Finish" aside={finish.name}>
+      <Section title="Finish" aside={finish.name} more>
         <div role="radiogroup" aria-label="Finish" className="flex flex-wrap gap-2.5">
           {FINISHES[l.device].map((f) => (
             <button
@@ -968,21 +1001,24 @@ function ComponentPanel(x: InspectorCtx & { scene: Scene; l: ComponentLayer }) {
             <span className="block text-caption text-fg-3">Change</span>
           </span>
         </button>
-        <div className="mt-2.5 space-y-1.5">
-          <Row label="Shape">
-            <Segmented
-              size="sm"
-              label="Shape"
-              value={shape}
-              onChange={(v) => set(v === "auto" ? { fit: true } : { fit: false, aspect: SHAPES.find((s) => s.value === v)!.aspect })}
-              options={[{ value: "auto", label: "Auto", aspect: 0 }, ...SHAPES]}
-            />
-          </Row>
-          <Row label="Hairline" htmlFor="cp-hl">
-            <Switch id="cp-hl" on={!!l.hairline} onChange={(v) => set({ hairline: v })} />
-          </Row>
-        </div>
-        {shape === "auto" && <Hint>The box takes the component's own shape. Swap in another and the box grows or shrinks to match, at the same scale.</Hint>}
+        {/* a film is the video's own shape (picked in the bar): no box of another shape, no hairline round it */}
+        {!film && (
+          <div className="mt-2.5 space-y-1.5">
+            <Row label="Shape">
+              <Segmented
+                size="sm"
+                label="Shape"
+                value={shape}
+                onChange={(v) => set(v === "auto" ? { fit: true } : { fit: false, aspect: SHAPES.find((s) => s.value === v)!.aspect })}
+                options={[{ value: "auto", label: "Auto", aspect: 0 }, ...SHAPES]}
+              />
+            </Row>
+            <Row label="Hairline" htmlFor="cp-hl">
+              <Switch id="cp-hl" on={!!l.hairline} onChange={(v) => set({ hairline: v })} />
+            </Row>
+          </div>
+        )}
+        {!film && shape === "auto" && <Hint>The box takes the component's own shape. Swap in another and the box grows or shrinks to match, at the same scale.</Hint>}
         {film && (
           <div className="mt-2.5">
             <SliderField id="cp-from" label="Starts at" unit="s" min={0} max={Math.round(filmEnd * 100) / 100} step={0.01} value={l.from ?? 0} set={(v) => set({ from: v })} />
@@ -993,6 +1029,8 @@ function ComponentPanel(x: InspectorCtx & { scene: Scene; l: ComponentLayer }) {
       {groups.length > 0 && (
         <Section
           title="Content"
+          // a generated film's content is its plan (JSON): the generator's, behind All settings
+          more={l.anim === "film-flow"}
           aside={
             own ? (
               <button type="button" onClick={() => setValues(undefined)} className="flex items-center gap-1 rounded text-caption font-medium text-fg-2 hover:text-fg">
@@ -1015,7 +1053,7 @@ function ComponentPanel(x: InspectorCtx & { scene: Scene; l: ComponentLayer }) {
           ))}
         </Section>
       )}
-      <Section title="Camera">
+      <Section title="Camera" more>
         <Choices<Shot> label="Shot" value={l.shot ?? "flat"} options={SHOTS} set={(shot) => set({ shot })} cols={3} />
         <Hint>{SHOTS.find((s) => s.id === (l.shot ?? "flat"))?.hint}</Hint>
         {l.shot === "macro" && (
@@ -1074,7 +1112,7 @@ function BreakdownPanel(x: InspectorCtx & { scene: Scene; l: BreakdownLayer }) {
           </Row>
         </div>
       </Section>
-      <Section title="Shot">
+      <Section title="Shot" more>
         <Choices label="How it's shown" value={l.view} options={VIEWS_BD} set={(view) => set({ view })} cols={2} />
         <Hint>{VIEWS_BD.find((v) => v.id === l.view)?.hint}</Hint>
         {l.view === "focus" && (
@@ -1084,7 +1122,7 @@ function BreakdownPanel(x: InspectorCtx & { scene: Scene; l: BreakdownLayer }) {
         )}
       </Section>
       {l.labels && (
-        <Section title="Names" aside="top of the screen first">
+        <Section title="Names" more>
           <Stack>
             {Array.from({ length: l.max }, (_, i) => (
               <input
@@ -1160,9 +1198,16 @@ function TextPanel(x: InspectorCtx & { scene: Scene; l: TextLayer }) {
     <>
       <Section title="Title">
         <textarea aria-label="Text" value={l.text} rows={2} onChange={(e) => set({ text: e.target.value })} className={`${field} block w-full resize-y px-2.5 py-2 text-body`} />
-        <CopyLines {...x} pick={(text) => set({ text })} part={l.enter === "part"} />
+        <More label="Words for it">
+          <CopyLines {...x} pick={(text) => set({ text })} part={l.enter === "part"} />
+        </More>
         {x.scene.layers.some((b) => b.kind === "breakdown" && b.view === "focus") && <Hint>{"{part}"} is the name of the component in close-up, {"{note}"} what's in it.</Hint>}
-        <div className="mt-2 space-y-1.5">
+      </Section>
+      <Section title="Style">
+        <div className="space-y-1.5">
+          {/* on a desktop the title's bar has these, over the title itself */}
+          {!x.bar && (
+            <>
           <Row label="Face">
             <Segmented
               size="sm"
@@ -1182,12 +1227,12 @@ function TextPanel(x: InspectorCtx & { scene: Scene; l: TextLayer }) {
             <Segmented
               size="sm"
               label="Weight"
-              value={String(l.weight)}
+              value={l.weight <= 500 ? "450" : l.weight <= 600 ? "550" : "700"}
               onChange={(v) => set({ weight: Number(v) })}
               options={[
                 { value: "450", label: "Regular" },
                 { value: "550", label: "Medium" },
-                { value: "650", label: "Bold" },
+                { value: "700", label: "Bold" },
               ]}
             />
           </Row>
@@ -1204,6 +1249,8 @@ function TextPanel(x: InspectorCtx & { scene: Scene; l: TextLayer }) {
               ]}
             />
           </Row>
+            </>
+          )}
           <Row label="Fill">
             <Segmented
               size="sm"
@@ -1223,6 +1270,24 @@ function TextPanel(x: InspectorCtx & { scene: Scene; l: TextLayer }) {
             <PaintStack paints={l.paint} set={(paint) => set({ paint: paint.length ? paint : undefined })} aspect={4} accent={x.comp.brand?.accent ?? ""} base="" />
           </div>
         )}
+        <More label="More styles">
+          <div className="space-y-1.5">
+            {(
+              [
+                ["italic", "Italic"],
+                ["outline", "Outline only"],
+                ["boxed", "A frame round it"],
+                ["plate", "On a dark plate"],
+                ["caps", "Capitals"],
+              ] as const
+            ).map(([k, label]) => (
+              <Row key={k} label={label}>
+                <Switch label={label} on={!!l[k]} onChange={(v) => set({ [k]: v || undefined } as Partial<TextLayer>)} />
+              </Row>
+            ))}
+            <SliderField id="tx-track" label="Spacing" unit="" min={-0.08} max={0.4} step={0.005} value={l.tracking ?? 0} def={0} set={(v) => set({ tracking: v || undefined })} />
+          </div>
+        </More>
       </Section>
     </>
   )
@@ -1270,7 +1335,7 @@ function WordsSection({ comp, setComp, setSel }: Pick<InspectorCtx, "comp" | "se
   const put = (sid: string, lid: string, key: Words["key"], v: string) =>
     setComp((c) => ({ ...c, scenes: c.scenes.map((s) => (s.id !== sid ? s : { ...s, layers: s.layers.map((l) => (l.id !== lid ? l : ({ ...l, [key]: v } as Layer))) })) }))
   return (
-    <Section title="Words" aside={`${scenes.reduce((a, x) => a + x.words.length, 0)} in the film`}>
+    <Section more title="Words" aside={`${scenes.reduce((a, x) => a + x.words.length, 0)} in the film`}>
       <div className="space-y-3">
         {scenes.map(({ s, words }) => (
           <div key={s.id} className="space-y-1.5">
@@ -1314,7 +1379,7 @@ function LookSection(x: InspectorCtx) {
     x.offerUndo?.(`Put on the ${HARMONIES.find((h) => h.id === look.harmony)?.name ?? ""} look`, before)
   }
   return (
-    <Section title="Look" aside={found.length ? "matched to the screen" : undefined}>
+    <Section more title="Look" aside={found.length ? "matched to the screen" : undefined}>
       <LookPicker
         anchors={anchors}
         device={first?.device ?? "iphone"}
@@ -1341,7 +1406,7 @@ function BackgroundPanel(x: InspectorCtx) {
     <>
       <LookSection {...x} />
       <WordsSection comp={comp} setComp={setComp} setSel={x.setSel} />
-      <Section title="Director" aside={comp.auto ? "on" : "off"}>
+      <Section more title="Director" aside={comp.auto ? "on" : "off"}>
         <Row label="Pick each scene's background" htmlFor="bg-auto">
           <Switch id="bg-auto" on={!!comp.auto} onChange={(v) => set({ auto: v })} />
         </Row>
@@ -1358,7 +1423,7 @@ function BackgroundPanel(x: InspectorCtx) {
           )}
         </Hint>
       </Section>
-      <Section title="Brand" aside={comp.brand?.name || (comp.brand ? "set" : "none")}>
+      <Section more title="Brand" aside={comp.brand?.name || (comp.brand ? "set" : "none")}>
         {comp.brand ? (
           <>
             <div className="flex items-center gap-1.5">
@@ -1412,7 +1477,7 @@ function BackgroundPanel(x: InspectorCtx) {
           <ColourRow label="Your own colour" value={custom ? comp.fill : ""} auto={fillCss(comp.fill).startsWith("#") ? fillCss(comp.fill) : "#e8e8ec"} set={(v) => set({ fill: v || "studio" })} />
         </div>
       </Section>
-      <Section title="Gradients" aside={comp.paint?.length ? "over the background" : undefined}>
+      <Section more title="Gradients" aside={comp.paint?.length ? "over the background" : undefined}>
         <GradientMaker idp="cgm" accent={comp.brand?.accent ?? ""} onMake={(paint) => set({ fill: groundOfStack(paint), paint })} />
         <div className="mt-3" />
         <PaintStack
@@ -1423,7 +1488,7 @@ function BackgroundPanel(x: InspectorCtx) {
           base={fillCss(comp.fill)}
         />
       </Section>
-      <Section title="Effect">
+      <Section title="Effect" more>
         <Choices label="Effect" value={comp.effect} options={EFFECTS} set={(effect) => set({ effect })} show={7} />
         {comp.effect !== "none" && (
           <div className="mt-2.5 space-y-1.5">
@@ -1432,10 +1497,10 @@ function BackgroundPanel(x: InspectorCtx) {
           </div>
         )}
       </Section>
-      <Section title="Effects on every scene" aside={anyFx(comp.fx) ? "on" : undefined}>
+      <Section more title="Effects on every scene" aside={anyFx(comp.fx) ? "on" : undefined}>
         <FxFields fx={comp.fx ?? {}} set={(fx) => set({ fx: anyFx(fx) ? fx : undefined })} idp="cfx" />
       </Section>
-      <Section title="Light">
+      <Section title="Light" more>
         <Choices label="Light" value={comp.light} options={LIGHTS} set={(l) => set({ light: l })} cols={3} />
         <Hint>{light?.hint}</Hint>
         <div className="mt-2.5 space-y-1.5">
@@ -1605,9 +1670,9 @@ function Sound({ comp, set }: { comp: Comp; set: (patch: Partial<Comp>) => void 
     set({ scenes: comp.scenes.map((x, i) => retimed(x, durs[i])) })
   }
   return (
-    <div className="space-y-2 border-t pt-3">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-body text-fg-2">Song</span>
+    <div className="exp-group space-y-1">
+      <div className="flex min-h-9 items-center justify-between gap-3">
+        <span className="text-body text-fg-2">Music</span>
         {m ? (
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-caption text-fg-2" title={m.name}>
@@ -1633,13 +1698,12 @@ function Sound({ comp, set }: { comp: Comp; set: (patch: Partial<Comp>) => void 
           </Button>
         </>
       )}
-      <div className="flex items-center justify-between gap-3">
-        <label htmlFor="export-sfx" className="text-body text-fg-2">
-          Sound on the cuts
+      <div className="flex min-h-9 items-center justify-between gap-3">
+        <label htmlFor="export-sfx" className="text-body text-fg-2" title="A whoosh on a whip, a riser into a zoom or flash, a low knock on a hard cut: made for the film, nothing licensed.">
+          Sound effects on cuts
         </label>
         <Switch id="export-sfx" on={!!comp.sfx} onChange={(v) => set({ sfx: v || undefined })} />
       </div>
-      {comp.sfx && <p className="text-caption text-fg-3">A whoosh on a whip, a riser into a zoom or flash, a low knock on a hard cut: made for the film, nothing licensed.</p>}
       {error && <p role="alert" className="text-caption text-fg-2">{error}</p>}
     </div>
   )
@@ -1739,6 +1803,9 @@ function Versions2({ comp, set }: { comp: Comp; set: (patch: Partial<Comp>) => v
   )
 }
 
+/** Export: what it makes (a video or a still of the picked scene) in the shape picked in the bar, the few choices
+    that change the file (resolution for 16:9, frame rate, motion blur, music), and the one button. The rest folds
+    under More options; a page for a site is the last line. */
 export function StudioExport({ comp, set, scene, exporting, onExport, onWeb }: { comp: Comp; set: (patch: Partial<Comp>) => void; scene: Scene; exporting: ExportState; onExport: (kind: ExportKind, draft?: boolean) => void; /** the film as a page on a site: its embed settings and code */ onWeb: () => void }) {
   const size = SIZES.find((x) => x.id === comp.size) ?? SIZES[0]
   const busy = exporting.phase === "working"
@@ -1747,76 +1814,78 @@ export function StudioExport({ comp, set, scene, exporting, onExport, onWeb }: {
   const kind: ExportKind = comp.kind === "png" ? "png" : "video"
   const video = kind === "video"
   const len = total(comp)
+  const wide = comp.size === "16x9" || comp.size === "16x9-4k"
+  const shape = size.name.replace(/ 4K$/, "")
+  const clock = `${Math.floor(len / 60)}:${String(Math.round(len % 60)).padStart(2, "0")}`
   return (
-    <div className="scroll-thin max-h-[calc(100dvh-72px)] w-[320px] max-w-[calc(100vw-16px)] overflow-y-auto p-3">
-      <Segmented<ExportKind>
-        full
-        label="Format"
+    <div className="exp scroll-thin">
+      <WordTabs
+        label="Export as"
         value={kind}
         onChange={(k) => set({ kind: k })}
         options={[
-          { value: "png", label: "Image", icon: ImageSquare },
-          { value: "video", label: "Video", icon: FilmStrip },
+          { value: "video", label: "Video" },
+          { value: "png", label: "Image" },
         ]}
       />
-      <div className="mt-3.5 space-y-3">
-        {video && <Platform comp={comp} set={set} />}
-        <div className="flex items-center justify-between gap-3">
-          <label htmlFor="export-size" className="text-body text-fg-2">
-            Size
-          </label>
-          <Select id="export-size" value={comp.size} onChange={(e) => set({ size: e.target.value })} className={`${field} h-7 w-[188px] cursor-pointer px-2 text-body`}>
-            {SIZES.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} · {s.w}×{s.h}
-              </option>
-            ))}
-          </Select>
-        </div>
-        {video && (
+      <p className="exp-sum">
+        {shape} · {size.w} × {size.h}
+        {video ? ` · ${clock}` : ""}
+      </p>
+      <div key={kind} className="tab-in">
+        {video ? (
           <>
-            <div className="flex items-center justify-between gap-3">
-              <label htmlFor="export-blur" className="text-body text-fg-2">
-                Motion blur
-              </label>
-              <Switch id="export-blur" on={!!comp.blur} onChange={(v) => set({ blur: v || undefined })} />
+            <div className="exp-rows">
+              {wide && (
+                <div className="exp-row">
+                  <span id="export-res">Resolution</span>
+                  <Segmented size="sm" labelledBy="export-res" value={comp.size} onChange={(v) => set({ size: v })} options={[{ value: "16x9", label: "1080p" }, { value: "16x9-4k", label: "4K" }]} />
+                </div>
+              )}
+              <div className="exp-row">
+                <span id="export-fps">Frame rate</span>
+                <Segmented<number> size="sm" labelledBy="export-fps" value={comp.fps} onChange={(v) => set({ fps: v === 60 ? 60 : 30 })} options={[{ value: 30, label: "30 fps" }, { value: 60, label: "60 fps" }]} />
+              </div>
+              <div className="exp-row">
+                <label htmlFor="export-blur">
+                  Motion blur
+                  {comp.blur && <span className="exp-aside">4× slower to render</span>}
+                </label>
+                <Switch id="export-blur" on={!!comp.blur} onChange={(v) => set({ blur: v || undefined })} />
+              </div>
             </div>
-            <SliderField id="export-ghost" label="Ghost trails" unit="%" min={0} max={100} step={1} value={Math.round((comp.ghost ?? 0) * 100)} def={0} set={(v) => set({ ghost: v / 100 || undefined })} hint="Bright things leave fading trails." />
+            <Sound comp={comp} set={set} />
+            <details className="exp-more">
+              <summary>More options</summary>
+              <div className="pt-2">
+                <SliderField id="export-ghost" label="Ghost trails" unit="%" min={0} max={100} step={1} value={Math.round((comp.ghost ?? 0) * 100)} def={0} set={(v) => set({ ghost: v / 100 || undefined })} hint="Bright things leave fading trails." />
+              </div>
+            </details>
           </>
-        )}
-        {video && <Versions2 comp={comp} set={set} />}
-        {video && <Sound comp={comp} set={set} />}
-        {video && (
-          <div className="flex items-center justify-between gap-3">
-            <span id="export-fps" className="text-body text-fg-2">
-              Frame rate
-            </span>
-            <Segmented<number> size="sm" labelledBy="export-fps" value={comp.fps} onChange={(v) => set({ fps: v === 60 ? 60 : 30 })} options={[{ value: 30, label: "30 fps" }, { value: 60, label: "60 fps" }]} />
-          </div>
+        ) : (
+          <p className="exp-note">
+            “{sceneLabel(scene.name)}”, the scene that's picked, once it has settled{alpha ? ", on a transparent background" : ""}.
+          </p>
         )}
       </div>
-      <p className="mt-3 text-caption text-fg-3">
-        {size.hint}.{" "}
-        {video
-          ? `All ${comp.scenes.length} scene${comp.scenes.length > 1 ? "s" : ""}, ${len.toFixed(1)} s at ${comp.fps} fps, ${alpha ? "ProRes 4444 with alpha (.mov)" : "H.264 (.mp4)"}.${comp.blur ? " Motion blur films each frame four times, so it takes four times as long." : ""}`
-          : `“${scene.name}”, settled, as a PNG${alpha ? " with a transparent background" : ""}.`}
-      </p>
-      <Button variant="primary" className="mt-3 w-full" disabled={busy} onClick={() => onExport(kind)}>
-        {video ? <FilmStrip size={15} aria-hidden /> : <ImageSquare size={15} aria-hidden />}
+      <Button variant="primary" className="exp-go" disabled={busy} onClick={() => onExport(kind)}>
+        <DownloadSimple size={17} aria-hidden />
         {busy ? "Rendering…" : video ? "Export video" : "Export image"}
       </Button>
+      <p className="exp-file">{video ? (alpha ? "ProRes 4444 with alpha (.mov)" : `MP4 · ${comp.fps} fps`) : alpha ? "PNG with transparency" : "PNG"}</p>
       {/* the film as it will render, quickly: the same renderer, half the size, no blur, a fast encode */}
       {video && (
-        <Button variant="ghost" className="mt-1.5 w-full" disabled={busy} onClick={() => onExport(kind, true)}>
-          Quick draft, half size
-        </Button>
+        <button type="button" className="exp-draft" disabled={busy} onClick={() => onExport(kind, true)}>
+          Quick draft at half size
+        </button>
       )}
       <ExportStatus state={exporting} />
-      {video && <FilmReview key={exporting.phase === "done" ? `done-${exporting.file}` : "idle"} comp={comp} done={exporting.phase === "done"} />}
-      <button type="button" onClick={onWeb} className="mt-3 flex w-full items-center gap-2 rounded-md border-t pt-3 text-left text-caption text-fg-2 hover:text-fg">
-        <CursorClick size={15} aria-hidden className="shrink-0 text-k-motion" />
-        <span className="flex-1">For a site: a page that plays by itself, on every screen</span>
-        <span aria-hidden>→</span>
+      {/* once a video is out: what you thought of it (it teaches the engine's taste) */}
+      {video && exporting.phase === "done" && <FilmReview key={`done-${exporting.file}`} comp={comp} done />}
+      <button type="button" onClick={onWeb} className="exp-web">
+        <Globe size={17} aria-hidden />
+        <span className="flex-1">Embed on a site</span>
+        <CaretRight size={15} aria-hidden />
       </button>
     </div>
   )

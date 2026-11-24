@@ -3,7 +3,7 @@
 // rule for the product), and this draws the graph, generically: grounds blending, one camera over the world (smoothed,
 // following a panel's growing edge where the graph says), every element at its state, blurred a little by its own
 // speed (motion blur), the frame's edges softened where the graph asks for depth. One clock over the whole film.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { compose } from "../../studio/compose";
 import { alive, camAt, dofAt, followed, groundsAt, sample, tracks, type El, type Tracks, type View } from "../../studio/graph";
 import type { Flow } from "../../studio/flow";
@@ -22,8 +22,28 @@ function PanelProbe({ e, accent, onState }: { e: El; accent: string; onState: (i
   return P.probe;
 }
 
+/** The world the film is drawn in, in the frame's shape: 1920×1080 in a 16:9 frame, taller in a narrower one (1920 wide)
+    and wider in a wider one (1080 tall). The scenes are laid out round its middle, so another shape shows the same film
+    edge to edge (its grounds fill the frame) instead of a 16:9 box in it. */
+function useWorld(box: RefObject<HTMLDivElement | null>) {
+  const [a, setA] = useState(W0 / H0);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => el.clientWidth > 0 && el.clientHeight > 0 && setA(el.clientWidth / el.clientHeight);
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [box]);
+  const r = W0 / H0;
+  return Math.abs(a - r) < 0.01 ? { w: W0, h: H0 } : a < r ? { w: W0, h: Math.round(W0 / a) } : { w: Math.round(H0 * a), h: H0 };
+}
+
 export default function FlowFilm({ p = defaults }: { p?: Params }) {
   useFonts();
+  const box = useRef<HTMLDivElement>(null);
+  const world = useWorld(box);
   const flow = useMemo<Flow>(() => {
     try {
       return p.spec ? (JSON.parse(p.spec) as Flow) : DEMO;
@@ -58,7 +78,7 @@ export default function FlowFilm({ p = defaults }: { p?: Params }) {
   );
   const v = camAt(g.cam, t, focus, g.lag, g.square);
   const v0 = camAt(g.cam, Math.max(0, t - 1 / 60), focus, g.lag, g.square);
-  const world = `translate(${W0 / 2}px, ${H0 / 2}px) rotateZ(${v.rz}deg) rotateX(${v.rx}deg) rotateY(${v.ry}deg) scale(${v.z}) translate(${-v.x}px, ${-v.y}px)`;
+  const view = `translate(${world.w / 2}px, ${world.h / 2}px) rotateZ(${v.rz}deg) rotateX(${v.rx}deg) rotateY(${v.ry}deg) scale(${v.z}) translate(${-v.x}px, ${-v.y}px)`;
   const shift = { x: -(v.x - W0 / 2) * 0.06 * v.z, y: -(v.y - H0 / 2) * 0.06 * v.z };
   const live = alive(g, t);
   // the effects alive now and how strong (their element's opacity: 0 → 1 at the cut → 0)
@@ -84,7 +104,8 @@ export default function FlowFilm({ p = defaults }: { p?: Params }) {
     return Math.min(5, Math.max(0, (Math.hypot(sx, sy) + ds * 0.5 - 6) * 0.12));
   };
   return (
-    <Stage background="#000">
+    <div ref={box} style={{ position: "absolute", inset: 0 }}>
+    <Stage background="#000" w={world.w} h={world.h}>
       <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden>
         <defs>
           {/* an ink bleed's edge: the disc's rim pushed about by turbulence */}
@@ -122,7 +143,7 @@ export default function FlowFilm({ p = defaults }: { p?: Params }) {
         <PanelProbe key={e.id} e={e} accent={g.accent} onState={onState} />
       ))}
       <div style={{ position: "absolute", inset: 0, perspective: 2200, perspectiveOrigin: "50% 50%" }}>
-        <div style={{ position: "absolute", left: 0, top: 0, transformOrigin: "0 0", transform: world, filter: fx.glitch > 0.01 ? "url(#flow-glitch)" : fx.chroma > 0.01 ? "url(#flow-chroma)" : undefined }}>
+        <div style={{ position: "absolute", left: 0, top: 0, transformOrigin: "0 0", transform: view, filter: fx.glitch > 0.01 ? "url(#flow-glitch)" : fx.chroma > 0.01 ? "url(#flow-chroma)" : undefined }}>
           {live
             .filter((e) => !e.screen)
             .map((e) => (
@@ -135,5 +156,6 @@ export default function FlowFilm({ p = defaults }: { p?: Params }) {
       {fx.burn > 0.01 && <div style={{ position: "absolute", inset: 0, pointerEvents: "none", mixBlendMode: "screen", opacity: fx.burn, background: `radial-gradient(60% 80% at ${30 + 40 * fx.burn}% 60%, rgba(255,214,140,1), rgba(255,120,40,0.75) 35%, rgba(170,40,10,0.35) 60%, transparent 80%), radial-gradient(40% 50% at 80% 20%, rgba(255,240,200,0.9), transparent 70%)` }} />}
       {fx.flash > 0.01 && <div style={{ position: "absolute", inset: 0, pointerEvents: "none", background: "#fff", opacity: Math.min(1, fx.flash * 1.15) }} />}
     </Stage>
+    </div>
   );
 }

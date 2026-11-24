@@ -3,7 +3,7 @@
 // scene, a transition, a title reveal), each placed in its film; every take is checked (the gates and the critic, with
 // the product kit in it) and weighed by what the taste has learned, then ranked with why. The good ones go to To review.
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Check, Play, Tray, WarningCircle } from "@phosphor-icons/react"
+import { Check, Play, Tray, WarningCircle } from "../icons"
 import { field } from "../controls"
 import { ANIMS } from "../registry"
 import { Button, Segmented } from "../ui"

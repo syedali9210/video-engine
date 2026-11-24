@@ -52,9 +52,9 @@ export async function serverMedia(blobUrl: string) {
 }
 
 /** Hands a render to the dev server; the job's id comes back at once and the server renders on by itself. */
-export async function submitJob(kind: ExportKind, cfg: RenderConfig, size: { w: number; h: number }, fps: number, draft = false) {
+export async function submitJob(kind: ExportKind, cfg: RenderConfig, size: { w: number; h: number }, fps: number, draft = false, /** a preview, not an export: the lab doesn't learn from it */ quiet = false) {
   // a film exported is the strongest sign of taste there is: the lab learns from it (taste.ts), and never waits on it
-  if (kind === "video" && cfg.comp.scenes.length > 1)
+  if (kind === "video" && cfg.comp.scenes.length > 1 && !quiet)
     void fetch("/__lab/signal", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "export", script: toScript(cfg.comp, { id: "exported", name: "Exported film" }) }) }).catch(() => {})
   // render at twice the pixels per point for anything big, so the device's edges and the screen stay crisp
   const scale = !draft && Math.max(size.w, size.h) > 1400 ? 2 : 1

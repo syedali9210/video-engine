@@ -2,7 +2,7 @@
 // picked, Raylight's two tabs: Design (where it is, how it looks, what it shows) and Interact (how it comes in, how it
 // answers the pointer and the scroll, where it links).
 import { useState } from "react"
-import { ArrowDown, ArrowUp, ArrowsClockwise, Path, Play, Sparkle, Trash } from "@phosphor-icons/react"
+import { ArrowDown, ArrowUp, ArrowsClockwise, Path, Play, Sparkle, Trash } from "../icons"
 import { ParamRow, SliderField, field, groupSchema } from "../controls"
 import { byId, withDefaults, type Values } from "../registry"
 import { Button, Popover, Segmented, Switch, closePopover, Select } from "../ui"

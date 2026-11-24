@@ -2,7 +2,7 @@
 // and settings, and its actions along the foot. Not modal: the stage stays live beside it, so a knob turned shows on
 // the work at once. Escape closes it. It opens where it's asked to and stays inside the window.
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { DotsSixVertical, X } from "@phosphor-icons/react"
+import { DotsSixVertical, X } from "./icons"
 import { IconButton } from "./ui"
 
 export function FloatingPanel({ open, title, onClose, children, footer, at = { right: 336, top: 64 }, width = 320 }: { open: boolean; title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; /** where it first opens (px from the window's edges) */ at?: { right?: number; left?: number; top: number }; width?: number }) {

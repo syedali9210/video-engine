@@ -5,7 +5,7 @@
 // (taste.ts signals).
 import { DialogHead } from "../Gloss"
 import { useEffect, useMemo, useState } from "react"
-import { ArrowsClockwise, Check, DeviceMobile, FilmStrip, Images, PaintBrush, Plus, ThumbsDown, ThumbsUp, X } from "@phosphor-icons/react"
+import { ArrowsClockwise, Check, DeviceMobile, FilmStrip, Images, PaintBrush, Plus, ThumbsDown, ThumbsUp, X } from "../icons"
 import { CATEGORIES, type Reference } from "../refs"
 import { CategoryChips } from "../shell"
 import { Button, Dialog, IconButton, Popover, Segmented, Select } from "../ui"

@@ -2,7 +2,7 @@
 // or a landing page. Here are its settings (the embed's shape at each width, how it plays, how it answers the pointer)
 // and the code that puts it on a site; embed.js sizes it per breakpoint there.
 import { useState } from "react"
-import { ArrowSquareOut, Copy as CopyIcon, DownloadSimple } from "@phosphor-icons/react"
+import { ArrowSquareOut, Copy as CopyIcon, DownloadSimple } from "../icons"
 import { SliderField, field } from "../controls"
 import { Button, Segmented, Switch, Select } from "../ui"
 import { Hint } from "./Layers"

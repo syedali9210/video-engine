@@ -1,9 +1,9 @@
-// Studio — the timeline's lanes, Raylight's way: one lane per layer of the scene that's showing, its In and Out as
-// blocks on it, and the picked layer opened into a lane per animated property with its animation blocks. Drag a block
-// to move it, drag its edges to stretch it; it snaps to the playhead, to other blocks' edges and to tenths of a second.
-// Click a lane to pick its layer, click the ruler to move the playhead.
+// Studio — the timeline's tracks for the scene that's picked, under the scenes in the one timeline: one track per layer,
+// its life as a bar under its scene's clip (the same ruler, the same playhead as every track), its In and Out as
+// blocks on it, and the picked layer opened into a track per animated property with its animation blocks. Drag a
+// block to move it, drag its edges to stretch it; it snaps to other blocks' edges and to twentieths of a second.
 import { useRef, useState, type CSSProperties, type PointerEvent as RPE } from "react"
-import { Eye, EyeSlash, PaintBucket } from "@phosphor-icons/react"
+import { Eye, EyeSlash, PaintBucket } from "../icons"
 import { PROPS, moving, type Layer, type MovingLayer, type Prop, type Scene, type Tween } from "./comp"
 import { kStyle, kindOf, layerIcon, layerName } from "./Layers"
 
@@ -18,12 +18,11 @@ const r2 = (x: number) => Math.round(x * 100) / 100
 export function Lanes({
   scene,
   start,
+  len,
+  pps: perSecond,
   sel,
   setSel,
   update,
-  seek,
-  headRef,
-  index,
   toggle,
   bg,
   onBackground,
@@ -31,15 +30,13 @@ export function Lanes({
   scene: Scene
   /** when the scene starts in the composition, seconds */
   start: number
+  /** the whole film's length, seconds: the scene's tracks sit where its clip does */
+  len: number
+  /** pixels per second along the timeline as it's zoomed */
+  pps: number
   sel?: string
   setSel: (layer: string) => void
   update: (layer: string, patch: Partial<MovingLayer>) => void
-  /** move the playhead (composition time) */
-  seek: (t: number) => void
-  /** the stage moves this line with the playhead */
-  headRef: (el: HTMLDivElement | null) => void
-  /** which scene it is (0 first) */
-  index: number
   /** hide a layer from the film, or show it again */
   toggle: (layer: string) => void
   /** the background is what's picked */
@@ -47,16 +44,16 @@ export function Lanes({
   onBackground: () => void
 }) {
   const D = Math.max(0.1, scene.duration)
-  const track = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const grab = useRef<Grab | null>(null)
   // every moving layer, front first; a hidden one stays, dimmed, so it can be shown again
   const layers = [...scene.layers].reverse().filter((l): l is MovingLayer => moving(l))
   const order = scene.layers.filter((l) => l.kind !== "device" && !l.hidden)
   const auto = (l: MovingLayer) => 0.25 + 0.12 * order.indexOf(l)
-  const pps = () => (track.current?.clientWidth ?? 600) / D
+  const pps = () => Math.max(1, perSecond)
   const pct = (t: number) => `${(t / D) * 100}%`
-  const tick = D <= 6 ? 0.5 : D <= 16 ? 1 : 2
+  // the scene's window along the whole film: every track of it sits under its clip
+  const win: CSSProperties = { left: `${(start / Math.max(0.1, len)) * 100}%`, width: `calc(${(D / Math.max(0.1, len)) * 100}% - 2px)` }
 
   /** every block's time span now (with the one being dragged at its draft place) */
   const spans = (l: MovingLayer) => {
@@ -166,12 +163,12 @@ export function Lanes({
   const label = (l: Layer, on: boolean) => {
     const I = layerIcon(l)
     return (
-      <div className="tl-label group/l">
+      <div className="tl2-label group/l">
         <button type="button" onClick={() => setSel(l.id)} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
           <I size={13} aria-hidden className={`shrink-0 ${l.hidden ? "text-fg-3" : "k-ink"}`} style={kStyle(kindOf(l))} />
           <span className={`truncate ${l.hidden ? "text-fg-3 line-through" : on ? "text-fg" : ""}`}>{layerName(l)}</span>
         </button>
-        <button type="button" aria-label={l.hidden ? `Show ${layerName(l)}` : `Hide ${layerName(l)}`} aria-pressed={!!l.hidden} onClick={() => toggle(l.id)} className={`grid h-5 w-5 shrink-0 place-items-center rounded text-fg-3 transition-opacity duration-100 hover:text-fg ${l.hidden ? "" : "opacity-0 group-hover/l:opacity-100 focus-visible:opacity-100"}`}>
+        <button type="button" aria-label={l.hidden ? `Show ${layerName(l)}` : `Hide ${layerName(l)}`} aria-pressed={!!l.hidden} onClick={() => toggle(l.id)} className="grid h-5 w-5 shrink-0 place-items-center rounded text-fg-3 transition-colors duration-100 hover:text-fg">
           {l.hidden ? <EyeSlash size={12} aria-hidden /> : <Eye size={12} aria-hidden />}
         </button>
       </div>
@@ -179,83 +176,68 @@ export function Lanes({
   }
   const devices = scene.layers.filter((l) => l.kind === "device")
   return (
-    <div className="tl select-none !pt-0" style={{ "--tl-head": `${LABEL}px` } as CSSProperties} onPointerMove={move} onPointerUp={up}>
-      {/* the scene's own ruler: a click puts the playhead there */}
-      <div className="tl-track !h-[22px]">
-        <div className="tl-label !text-[11px] text-fg-3">
-          <span className="truncate">Scene {index + 1}</span>
-        </div>
-        <div
-          ref={track}
-          className="tl-lane cursor-pointer"
-          onPointerDown={(e) => {
-            const r = e.currentTarget.getBoundingClientRect()
-            seek(start + Math.min(D - 0.001, Math.max(0, ((e.clientX - r.left) / r.width) * D)))
-          }}
-        >
-          {Array.from({ length: Math.ceil(D / tick) }, (_, i) => i * tick).map((t) => (
-            <span key={t} className="tl-tick" style={{ left: pct(t) }}>
-              {Number.isInteger(t) && <span>{t}s</span>}
-            </span>
-          ))}
-        </div>
-      </div>
-      <div className="scroll-thin relative max-h-[150px] overflow-y-auto">
-        {layers.map((l) => {
-          const s = spans(l)
-          const on = sel === l.id
-          const props = [...new Set((l.tweens ?? []).map((t) => t.prop))]
-          return (
-            <div key={l.id} className={l.hidden ? "opacity-50" : ""}>
-              <div className={`tl-track !h-7 rounded-md ${on ? "bg-selected" : ""}`}>
-                {label(l, on)}
-                <div className="tl-lane" onPointerDown={() => setSel(l.id)}>
-                  {/* the layer is on screen the whole scene: its lifetime as a track in its kind's colour */}
-                  <span aria-hidden className={`absolute inset-x-0 top-1/2 h-[18px] -translate-y-1/2 rounded-[5px] ${on ? "k-track-on" : "k-track"}`} style={kStyle(kindOf(l))} />
-                  {s.in && block(l, "in", s.in, `In · ${l.enter}`, "h-[18px]")}
-                  {s.out && block(l, "out", s.out, `Out · ${l.exit!.kind}`, "h-[18px]")}
+    <div className="select-none" onPointerMove={move} onPointerUp={up}>
+      {layers.map((l) => {
+        const s = spans(l)
+        const on = sel === l.id
+        const props = [...new Set((l.tweens ?? []).map((t) => t.prop))]
+        return (
+          <div key={l.id} className={l.hidden ? "opacity-50" : ""}>
+            <div className={`tl2-row ${on ? "on" : ""}`}>
+              {label(l, on)}
+              <div className="tl2-lane" onPointerDown={() => setSel(l.id)}>
+                <div className="tl2-win" style={win}>
+                  {/* the layer is on screen the whole scene: its life as a bar in its kind's colour */}
+                  <span aria-hidden className={`absolute inset-x-0 top-1/2 h-[20px] -translate-y-1/2 rounded-[5px] ${on ? "k-track-on" : "k-track"}`} style={kStyle(kindOf(l))} />
+                  {s.in && block(l, "in", s.in, `In · ${l.enter}`, "h-[20px]")}
+                  {s.out && block(l, "out", s.out, `Out · ${l.exit!.kind}`, "h-[20px]")}
                   {!on && s.tweens.map(({ t, at, dur }) => <span key={t.id} aria-hidden className="absolute bottom-0.5 h-[3px] rounded-full bg-k-motion" style={{ left: pct(at), width: pct(dur) }} />)}
                 </div>
               </div>
-              {on &&
-                props.map((p) => (
-                  <div key={p} className="tl-track !h-6">
-                    <div className="tl-label pl-6">
-                      <span aria-hidden className="h-1.5 w-1.5 shrink-0 rotate-45 rounded-[1px] bg-k-motion" />
-                      <span className="truncate">{name(p)}</span>
-                    </div>
-                    <div className="tl-lane">
+            </div>
+            {on &&
+              props.map((p) => (
+                <div key={p} className="tl2-row sub">
+                  <div className="tl2-label pl-6">
+                    <span aria-hidden className="h-1.5 w-1.5 shrink-0 rotate-45 rounded-[1px] bg-k-motion" />
+                    <span className="truncate">{name(p)}</span>
+                  </div>
+                  <div className="tl2-lane">
+                    <div className="tl2-win" style={win}>
                       {s.tweens
                         .filter(({ t }) => t.prop === p)
                         .map(({ t, at, dur }: { t: Tween; at: number; dur: number }) => block(l, t.id, { at, dur }, name(p), "h-4"))}
                     </div>
                   </div>
-                ))}
-            </div>
-          )
-        })}
-        {/* the devices stand the whole scene */}
-        {devices.map((l) => (
-          <div key={l.id} className={`tl-track !h-7 rounded-md ${sel === l.id ? "bg-selected" : ""} ${l.hidden ? "opacity-50" : ""}`}>
-            {label(l, sel === l.id)}
-            <div className="tl-lane" onPointerDown={() => setSel(l.id)}>
-              <span aria-hidden className={`absolute inset-x-0 top-1/2 h-[18px] -translate-y-1/2 rounded-[5px] ${sel === l.id ? "k-track-on" : "k-track"}`} style={kStyle("device")} />
-            </div>
+                </div>
+              ))}
           </div>
-        ))}
-        {/* what everything stands on: the film's background */}
-        <div className={`tl-track !h-7 rounded-md ${bg ? "bg-selected" : ""}`}>
-          <div className="tl-label">
-            <button type="button" onClick={onBackground} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
-              <PaintBucket size={13} aria-hidden className="shrink-0 text-fg-3" />
-              <span className={`truncate ${bg ? "text-fg" : ""}`}>Background</span>
-            </button>
-          </div>
-          <div className="tl-lane cursor-pointer" onPointerDown={onBackground}>
-            <span aria-hidden className="absolute inset-x-0 top-1/2 h-[18px] -translate-y-1/2 rounded-[5px] bg-subtle" />
+        )
+      })}
+      {/* the devices stand the whole scene */}
+      {devices.map((l) => (
+        <div key={l.id} className={`tl2-row ${sel === l.id ? "on" : ""} ${l.hidden ? "opacity-50" : ""}`}>
+          {label(l, sel === l.id)}
+          <div className="tl2-lane" onPointerDown={() => setSel(l.id)}>
+            <div className="tl2-win" style={win}>
+              <span aria-hidden className={`absolute inset-x-0 top-1/2 h-[20px] -translate-y-1/2 rounded-[5px] ${sel === l.id ? "k-track-on" : "k-track"}`} style={kStyle("device")} />
+            </div>
           </div>
         </div>
-        <div ref={headRef} aria-hidden className="tl-head" style={{ left: LABEL, display: "none" }} />
+      ))}
+      {/* what everything stands on: the scene's background */}
+      <div className={`tl2-row ${bg ? "on" : ""}`}>
+        <div className="tl2-label">
+          <button type="button" onClick={onBackground} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
+            <PaintBucket size={13} aria-hidden className="shrink-0 text-fg-3" />
+            <span className={`truncate ${bg ? "text-fg" : ""}`}>Background</span>
+          </button>
+        </div>
+        <div className="tl2-lane cursor-pointer" onPointerDown={onBackground}>
+          <div className="tl2-win" style={win}>
+            <span aria-hidden className="absolute inset-x-0 top-1/2 h-[20px] -translate-y-1/2 rounded-[5px] bg-subtle" />
+          </div>
+        </div>
       </div>
     </div>
   )

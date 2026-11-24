@@ -1,422 +1,431 @@
-// Home: pick a template to remix, or pick up your work. Two places on one page, named as words at its top:
-//   Templates      every film the engine makes from your product, by kind, each drawn as its poster with its name and
-//                  a line under it; a search, the kind (made by the generator, or cut from real ads) and the size narrow
-//                  them. A poster opens the film in the Studio, made from your product.
-//   Your projects  the film in the Studio, the canvas, your product, what's waiting for your verdict, links you shared.
-// Nothing else is on the page: no greeting, no hero, no guide. Every piece says what's true while it loads and when its
-// source is down, with the step that helps.
-import { useEffect, useMemo, useState, type ReactNode } from "react"
-import { ChatCircle, MagnifyingGlass, UploadSimple, X } from "@phosphor-icons/react"
+// Home: your video first, playing, with the one button that opens it again; then the templates, each its own video
+// looping in its own shape (public/previews, made by `npm run previews`), with nothing written under it. Pointing at
+// one shows its name and the hand that says it opens; a click opens it big, with what it is and the one button that
+// uses it. One bar over the templates: the search on the left, the type and the shape as two menus on the right. Each
+// type is a row under its heading that scrolls sideways (its arrows, a swipe or a trackpad), a hairline between rows.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { ArrowRight, CaretDown, CaretLeft, CaretRight, Check, CornersOut, MagnifyingGlass, Pause, Play, X } from "./icons"
 import { CATEGORIES } from "./refs"
 import { TEMPLATES, total, type Comp, type Template } from "./studio/comp"
 import { SIZES } from "./studio/config"
-import { DocSketch } from "./canvas/CreateDialog"
-import { loadDoc } from "./canvas/Canvas"
-import type { Screened } from "./studio/NewFilms"
-import { CompPoster, FilmPoster, ScriptPoster, madeOf } from "./FilmPoster"
-import type { ProductKit } from "./studio/product"
-import { Problem, Skeleton } from "./States"
+import { CompPoster, FilmPoster, madeOf } from "./FilmPoster"
+import { Dialog, Popover, closePopover } from "./ui"
 
 type Props = {
-  /** the product everything is made from: the open component's brand, or its name */
+  /** the product every template is made from: its name */
   product: string
-  anim: string
-  dark: boolean
   accent?: string
-  /** the film in the Studio */
+  /** the video in the editor */
   film: Comp
-  lab: { films: number; ideas: number } | null
-  /** on this machine, with the engine's server: your product, what's waiting for you, your links */
-  labOn: boolean
-  onStudio: () => void
-  onCanvas: () => void
-  onFilm: (t: Template) => void
-  onProduct: () => void
-  onReview: () => void
+  /** the video in the editor as the web player plays it (play.html), once it's made; nothing yet, its poster */
+  live?: string
+  /** the product's own still (a library id), for a video of devices with no titles yet */
+  still: string
+  /** a video has been started here before: Home offers to pick it up */
+  made: boolean
+  onContinue: () => void
+  onUse: (t: Template) => void
 }
 
-/** A fetch from the engine's own server, with its three states: loading (undefined), done, or failed. */
-function useServer<T>(path: string | null, deps: unknown[] = []) {
-  const [state, setState] = useState<{ data?: T; error?: unknown; at: number }>({ at: 0 })
-  const [n, setN] = useState(0)
-  useEffect(() => {
-    if (!path) return
-    let on = true
-    setState((s) => ({ ...s, error: undefined }))
-    fetch(path)
-      .then(async (r) => {
-        // a static host answers these with a page, not JSON: no server here
-        const j = await r.json().catch(() => undefined)
-        if (!r.ok || j === undefined) throw new Error((j as { error?: string } | undefined)?.error ?? (r.ok ? "The engine's server isn't running here" : `The engine's server said ${r.status}`))
-        return j as T
-      })
-      .then(
-        (data) => on && setState({ data, at: Date.now() }),
-        (error) => on && setState({ error, at: Date.now() }),
-      )
-    return () => {
-      on = false
-    }
-  }, [path, n, ...deps]) // eslint-disable-line react-hooks/exhaustive-deps
-  return { ...state, loading: !!path && !state.data && !state.error, retry: () => setN((x) => x + 1) }
+/** The types of video, as the filter names them: the generator's two families first, then the kinds of film. */
+const TYPES: { id: string; name: string; of: (t: Template) => boolean }[] = [
+  { id: "motion", name: "Motion styles", of: (t) => t.group === "motion" },
+  { id: "engine", name: "Generative", of: (t) => t.group === "engine" },
+  ...CATEGORIES.film.map((c) => ({ id: c.id, name: c.name, of: (t: Template) => !t.group && t.category === c.id })),
+]
+/** The shapes, named for where they go. */
+const SHAPE_NAME: Record<string, string> = { "16x9": "Landscape", "16x9-4k": "Landscape", "4x3": "Landscape 4:3", "1x1": "Square", "4x5": "Portrait", "9x16": "Vertical", "app-store": "App preview" }
+export const ratioOf = (size: string) => {
+  const z = SIZES.find((x) => x.id === size) ?? SIZES[0]
+  return z.w / z.h
 }
+const ratioName = (size: string) => SIZES.find((x) => x.id === size)?.name.replace(/ 4K$/, "") ?? size
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`
 
-const remembered = <T extends string>(k: string, fallback: T): T => {
-  try {
-    return (localStorage.getItem("anim-engine:" + k) as T | null) ?? fallback
-  } catch {
-    return fallback
-  }
-}
-const remember = (k: string, v: string) => {
-  try {
-    localStorage.setItem("anim-engine:" + k, v)
-  } catch {
-    /* private mode: it just isn't remembered */
-  }
-}
+const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches
 
-type Place = "templates" | "projects"
+/** What a template is, in one short line: its first sentence, cut at its first colon or semicolon when it runs on. */
+const gist = (hint: string) => {
+  let s = hint.split(/(?<=\.)\s/)[0].trim()
+  if (s.length > 90) s = s.split(/[:;]|\s—\s/)[0].trim()
+  return /[.!?]$/.test(s) ? s : `${s}.`
+}
 
 export function Home(p: Props) {
-  const [place, setPlaceState] = useState<Place>(() => remembered<Place>("home", "templates"))
-  const setPlace = (v: Place) => {
-    setPlaceState(v)
-    remember("home", v)
-  }
-  const places: { value: Place; label: string }[] = [
-    { value: "templates", label: "Templates" },
-    { value: "projects", label: "Your projects" },
-  ]
+  const all = useMemo(() => {
+    const list = TEMPLATES.filter((t) => t.category)
+    // in the order the filter lists the types
+    return TYPES.flatMap((k) => list.filter(k.of))
+  }, [])
+  // what each template makes from this product: its shape and its length (made once, kept with its poster)
+  const facts = useMemo(() => {
+    const out = new Map<string, { size: string; seconds: number; scenes: number }>()
+    for (const t of all) {
+      const c = madeOf(t, p.product, p.accent).c
+      out.set(t.id, { size: t.size ?? c?.size ?? "16x9", seconds: c ? total(c) : 0, scenes: c?.scenes.length ?? t.scenes })
+    }
+    return out
+  }, [all, p.product, p.accent])
+  const [q, setQ] = useState("")
+  const [type, setType] = useState("all")
+  const [shape, setShape] = useState("any")
+  const [open, setOpen] = useState<Template | null>(null)
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const typeOf = (t: Template) => TYPES.find((k) => k.of(t))
+  const matches = (t: Template, ignore?: "type" | "shape") =>
+    (ignore === "type" || type === "all" || typeOf(t)?.id === type) &&
+    (ignore === "shape" || shape === "any" || facts.get(t.id)?.size === shape) &&
+    words.every((w) => `${t.name} ${t.hint} ${typeOf(t)?.name ?? ""}`.toLowerCase().includes(w))
+  const shown = all.filter((t) => matches(t))
+  const narrowed = words.length > 0 || type !== "all" || shape !== "any"
+  const reset = () => (setQ(""), setType("all"), setShape("any"))
+  // each menu lists what's there with the other filters as they are, and how many of each
+  const types = [{ id: "all", name: "All types", n: all.filter((t) => matches(t, "type")).length }, ...TYPES.map((k) => ({ id: k.id, name: k.name, n: all.filter((t) => k.of(t) && matches(t, "type")).length })).filter((k) => k.n || k.id === type)]
+  const sizes = [...new Set(all.map((t) => facts.get(t.id)!.size))].sort((x, y) => ratioOf(y) - ratioOf(x))
+  const shapes = [{ id: "any", name: "Any shape", n: all.filter((t) => matches(t, "shape")).length }, ...sizes.map((z) => ({ id: z, name: `${SHAPE_NAME[z] ?? z} · ${ratioName(z)}`, n: all.filter((t) => facts.get(t.id)?.size === z && matches(t, "shape")).length }))]
+  // a row for each type; one type picked, its templates alone
+  const groups = TYPES.map((k) => ({ ...k, list: shown.filter(k.of) })).filter((g) => g.list.length)
+  let n = 0
+
   return (
     <main aria-label="Home" className="page-ground scroll-thin min-w-0 flex-1 overflow-y-auto">
-      <div className="dash">
-        <div role="tablist" aria-label="Home" className="words words-lg">
-          {places.map((o) => (
-            <button key={o.value} type="button" role="tab" aria-selected={place === o.value} tabIndex={place === o.value ? 0 : -1} onClick={() => setPlace(o.value)} className="word">
-              {o.label}
-            </button>
-          ))}
-        </div>
-        <div className="mt-7">{place === "templates" ? <Templates {...p} /> : <Projects {...p} />}</div>
-      </div>
-    </main>
-  )
-}
+      <div className="home">
+        {p.made && <Resume film={p.film} live={p.live} product={p.product} accent={p.accent} still={p.still} onContinue={p.onContinue} />}
 
-/* ---------------- templates: pick one to remix ---------------- */
-
-type Kind = "all" | "generated" | "classic"
-type Size = string
-const KIND_WORDS: { value: Kind; label: string; hint: string }[] = [
-  { value: "all", label: "All", hint: "Every template" },
-  { value: "generated", label: "Generated", hint: "Made scene by scene by the engine and held to its gates" },
-  { value: "classic", label: "From real ads", hint: "Cut from launch films that ran" },
-]
-
-/** the shelves: the generator's two first, then the kinds of film the classic templates are cut from */
-function shelvesOf(all: Template[]) {
-  const out: { id: string; name: string; hint: string; list: Template[] }[] = [
-    { id: "motion", name: "Motion styles", hint: "One story told in each measured style", list: all.filter((t) => t.group === "motion") },
-    { id: "engine", name: "Engines", hint: "Dither, cartoon, panels, geometry, embeds", list: all.filter((t) => t.group === "engine") },
-    ...CATEGORIES.film.map((c) => ({ id: c.id, name: c.name, hint: c.hint, list: all.filter((t) => !t.group && t.category === c.id) })),
-  ]
-  return out.filter((s) => s.list.length)
-}
-
-function Templates(p: Props) {
-  const [q, setQ] = useState("")
-  const [kind, setKind] = useState<Kind>("all")
-  const [size, setSize] = useState<Size>("any")
-  // a shelf opened up into a grid ("See all"); a search or a filter shows every shelf as a grid
-  const [open, setOpen] = useState<string | null>(null)
-  const all = useMemo(() => TEMPLATES.filter((t) => t.category), [])
-  // the size a template's film takes, from the film itself (made once and kept with its poster)
-  const sizeOf = (t: Template) => t.size ?? madeOf(t, p.product, p.accent).c?.size ?? "16x9"
-  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const fits = (t: Template) =>
-    (kind === "all" || (kind === "generated") === !!t.group) &&
-    (size === "any" || sizeOf(t) === size) &&
-    words.every((w) => `${t.name} ${t.hint} ${CATEGORIES.film.find((c) => c.id === t.category)?.name ?? ""}`.toLowerCase().includes(w))
-  const shelves = shelvesOf(all.filter(fits))
-  // the sizes the templates come in, as the film sizes name them
-  const sizeWords = useMemo(() => {
-    const have = new Set(all.map(sizeOf))
-    return [{ value: "any", label: "Any size" }, ...SIZES.filter((z) => have.has(z.id)).map((z) => ({ value: z.id, label: z.name }))]
-  }, [all, p.product, p.accent]) // eslint-disable-line react-hooks/exhaustive-deps
-  const narrowed = words.length > 0 || kind !== "all" || size !== "any"
-  const shown = open ? shelves.filter((s) => s.id === open) : shelves
-  const count = shelves.reduce((n, s) => n + s.list.length, 0)
-  const poster = (t: Template) => (
-    <Poster
-      key={t.id}
-      onClick={() => p.onFilm(t)}
-      title={t.name}
-      meta={t.hint}
-      shot={<FilmPoster bare t={t} product={p.product} accent={p.accent} />}
-    />
-  )
-  return (
-    <>
-      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-        <div className="min-w-0">
-          <h1 className="dash-title">Pick a template to remix</h1>
+        <header className={p.made ? "home-head home-head-after" : "home-head"}>
+          <h1 className="dash-title">Templates</h1>
           <p className="dash-sub">
-            Made from <span className="text-fg-2">{p.product}</span>'s words, screens and brand.
+            Each one is made from <span className="text-fg-2">{p.product}</span>'s screens, words and colours.
           </p>
+        </header>
+
+        {/* the search on the left, the type and the shape as menus on the right */}
+        <div className="tbar">
+          <label className="search tsearch">
+            <MagnifyingGlass size={16} aria-hidden />
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search templates" aria-label="Search templates" />
+            {q && (
+              <button type="button" aria-label="Clear the search" onClick={() => setQ("")} className="grid h-5 w-5 place-items-center rounded text-fg-3 hover:text-fg">
+                <X size={13} aria-hidden />
+              </button>
+            )}
+          </label>
+          <span className="tbar-gap" />
+          <Pick id="home-type" label="Type of video" value={type} options={types} onPick={setType} />
+          {sizes.length > 1 && <Pick id="home-shape" label="Shape" value={shape} options={shapes} onPick={setShape} align="end" />}
         </div>
-      </header>
 
-      <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <label className="search w-full max-w-[340px]">
-          <MagnifyingGlass size={15} aria-hidden />
-          <input type="search" value={q} onChange={(e) => (setQ(e.target.value), setOpen(null))} placeholder="Search templates" aria-label="Search templates" />
-          {q && (
-            <button type="button" aria-label="Clear the search" onClick={() => setQ("")} className="grid h-5 w-5 place-items-center rounded text-fg-3 hover:text-fg">
-              <X size={12} weight="bold" aria-hidden />
-            </button>
-          )}
-        </label>
-        <Words label="Kind of template" value={kind} onChange={(v) => (setKind(v), setOpen(null))} options={KIND_WORDS} />
-        <Words label="Size" value={size} onChange={(v) => (setSize(v), setOpen(null))} options={sizeWords} />
-      </div>
-
-      <div className="mt-9">
-        {open && (
-          <button type="button" onClick={() => setOpen(null)} className="dash-more mb-5">
-            ← Every kind
-          </button>
-        )}
-        {!count && (
-          <div className="rounded-xl bg-subtle px-6 py-10 text-center">
+        {groups.length ? (
+          groups.map((g) => (
+            <Row key={g.id} title={g.name} count={g.list.length}>
+              {g.list.map((t) => (
+                <li key={t.id} style={{ "--ar": ratioOf(facts.get(t.id)!.size) } as CSSProperties}>
+                  <TemplateCard t={t} size={facts.get(t.id)!.size} product={p.product} accent={p.accent} offset={(n++ * 2.6) % 11} onOpen={() => setOpen(t)} />
+                </li>
+              ))}
+            </Row>
+          ))
+        ) : (
+          <div className="tempty">
             <p className="text-ui font-medium">No templates match</p>
-            <p className="mt-1 text-body text-fg-3">Try fewer words, or another size.</p>
-            <button type="button" onClick={() => (setQ(""), setKind("all"), setSize("any"))} className="dash-more mt-3">
+            <p className="mt-1 text-body text-fg-3">Try fewer words, or another type or shape.</p>
+            <button type="button" onClick={reset} className="dash-more mt-3">
               Show every template
             </button>
           </div>
         )}
-        {shown.map((s) => (
-          <section key={s.id} aria-label={s.name} className="dash-section">
-            <div className="dash-head">
-              <h2>
-                {s.name}
-                <span className="n">{s.list.length}</span>
-                <span className="ml-3 hidden text-body font-normal text-fg-3 md:inline">{s.hint}</span>
-              </h2>
-              {!open && !narrowed && s.list.length > 4 && (
-                <button type="button" onClick={() => setOpen(s.id)} className="dash-more shrink-0">
-                  See all
-                </button>
-              )}
-            </div>
-            {open || narrowed ? <ul className="poster-grid">{s.list.map(poster)}</ul> : <ul className="shelf">{s.list.map(poster)}</ul>}
-          </section>
-        ))}
+        {narrowed && groups.length > 0 && (
+          <button type="button" onClick={reset} className="dash-more mt-10">
+            Show every template
+          </button>
+        )}
       </div>
-    </>
+
+      <TemplatePreview t={open} facts={open ? facts.get(open.id)! : null} product={p.product} accent={p.accent} onClose={() => setOpen(null)} onUse={(t) => (setOpen(null), p.onUse(t))} />
+    </main>
   )
 }
 
-/** A choice of a few, as words: the pick in ink with a short line under it. Arrow keys move. */
-function Words<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: string; hint?: string }[]; label: string }) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      className="words"
-      onKeyDown={(e) => {
-        const i = options.findIndex((o) => o.value === value)
-        const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0
-        if (!d) return
-        e.preventDefault()
-        const next = options[(i + d + options.length) % options.length]
-        onChange(next.value)
-        ;(e.currentTarget.querySelector(`[data-v="${next.value}"]`) as HTMLElement | null)?.focus()
-      }}
-    >
-      {options.map((o) => (
-        <button key={o.value} type="button" role="radio" data-v={o.value} aria-checked={o.value === value} tabIndex={o.value === value ? 0 : -1} title={o.hint} onClick={() => onChange(o.value)} className="word">
-          {o.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/** A poster: the work itself, its name and a line under it. One button; it opens the thing. */
-function Poster({ onClick, shot, title, meta, tag }: { onClick: () => void; shot: ReactNode; title: string; meta?: ReactNode; tag?: string }) {
-  return (
-    <li className="min-w-0">
-      <button type="button" onClick={onClick} className="poster">
-        <span className="poster-shot">
-          {shot}
-          {tag && <span className="poster-tag">{tag}</span>}
-        </span>
-        <span className="poster-name">{title}</span>
-        {meta && <span className="poster-meta">{meta}</span>}
-      </button>
-    </li>
-  )
-}
-
-/* ---------------- your projects ---------------- */
-
-function Projects(p: Props) {
-  const doc = useMemo(() => loadDoc(), [])
-  const scenes = p.film.scenes.length
+/** A filter as a menu: its pick on a quiet fill and a caret; open, each choice with how many it leaves, the pick
+    ticked. */
+function Pick({ id, label, value, options, onPick, align = "start" }: { id: string; label: string; value: string; options: { id: string; name: string; n: number }[]; onPick: (v: string) => void; align?: "start" | "end" }) {
+  const on = options.find((o) => o.id === value) ?? options[0]
   return (
     <>
-      <header>
-        <h1 className="dash-title">Your projects</h1>
-        <p className="dash-sub">The film in the Studio, the canvas, and your product, as you left them.</p>
-      </header>
-      <section aria-label="Open" className="dash-section mt-8">
-        <ul className="poster-grid">
-          <Poster onClick={p.onStudio} title={`${p.product}, your film`} meta={`${scenes} ${scenes === 1 ? "scene" : "scenes"} · ${total(p.film).toFixed(1)} s · ${p.film.size.replace("x", ":")}`} tag="Film" shot={<CompPoster bare comp={p.film} product={p.product} accent={p.accent} still={p.anim} />} />
-          {doc && (
-            <Poster
-              onClick={p.onCanvas}
-              title={doc.name ? `${doc.name}, your canvas` : "Your canvas"}
-              meta={`${doc.layers.length} ${doc.layers.length === 1 ? "layer" : "layers"} · ${doc.frame.w} × ${doc.frame.h}`}
-              tag="Creative"
-              shot={
-                <span className="grid aspect-video place-items-center bg-white p-4">
-                  <DocSketch doc={doc} className="max-h-full w-full" />
-                </span>
-              }
-            />
-          )}
-          {p.labOn && <ProductPoster {...p} />}
-        </ul>
-      </section>
-      {p.labOn && <Waiting {...p} />}
-      {p.labOn && <Shared />}
+      <button type="button" popoverTarget={id} aria-label={`${label}: ${on.name}`} className={`pick ${value !== options[0].id ? "on" : ""}`}>
+        <span className="truncate">{on.name}</span>
+        <CaretDown size={14} aria-hidden />
+      </button>
+      <Popover id={id} align={align} label={label}>
+        <div role="menu" aria-label={label} className="w-[248px] p-1.5">
+          {options.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={o.id === value}
+              onClick={() => {
+                onPick(o.id)
+                closePopover(document.getElementById(id))
+              }}
+              className="pick-opt"
+            >
+              <span className="min-w-0 flex-1 truncate">{o.name}</span>
+              <span className="pick-n">{o.n}</span>
+              <span className="grid w-4 place-items-center">{o.id === value && <Check size={15} aria-hidden />}</span>
+            </button>
+          ))}
+        </div>
+      </Popover>
     </>
   )
 }
 
-/** Your product as the engine knows it: its first screen, its name, its colour. */
-function ProductPoster(p: Props) {
-  type Row = { id: string; name: string }
-  const rows = useServer<Row[]>("/__kit/list")
-  const want = remembered<string>("kit", "")
-  const id = rows.data ? (rows.data.find((r) => r.id === want) ?? rows.data[0])?.id : undefined
-  const kit = useServer<ProductKit>(id ? `/__kit/get?id=${id}` : null)
-  const shot = (kit.data?.files ?? []).find((f) => f.type.startsWith("image/") && f.kind !== "logo")
-  if (rows.loading || kit.loading)
-    return (
-      <li className="min-w-0">
-        <Skeleton className="aspect-video w-full !rounded-xl" />
-        <Skeleton className="mt-3 h-4 w-2/5" />
-      </li>
-    )
-  const error = rows.error ?? kit.error
-  if (error)
-    return (
-      <li className="flex min-w-0 items-center rounded-xl bg-subtle p-5">
-        <Problem compact error={error} onRetry={() => (rows.retry(), kit.retry())} className="w-full" />
-      </li>
-    )
-  if (!kit.data)
-    return (
-      <Poster
-        onClick={p.onProduct}
-        title="Add your product"
-        meta="Its screens, its logo and its words, once for every film."
-        shot={
-          <span className="grid aspect-video place-items-center text-fg-3">
-            <span className="flex items-center gap-2 text-body">
-              <UploadSimple size={16} aria-hidden />
-              Drop your screens
-            </span>
-          </span>
-        }
-      />
-    )
+/** A type of template: its heading and how many, two arrows, and its templates in a row that scrolls sideways (each
+    stop at a card's edge), a hairline above it from the row before. */
+function Row({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+  const track = useRef<HTMLUListElement>(null)
+  const [ends, setEnds] = useState({ start: true, end: true })
+  useLayoutEffect(() => {
+    const el = track.current
+    if (!el) return
+    const read = () =>
+      setEnds((e) => {
+        const start = el.scrollLeft <= 2
+        const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2
+        return e.start === start && e.end === end ? e : { start, end }
+      })
+    read()
+    el.addEventListener("scroll", read, { passive: true })
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    return () => (el.removeEventListener("scroll", read), ro.disconnect())
+  }, [count])
+  const by = (d: number) => {
+    const el = track.current
+    if (!el) return
+    el.scrollBy({ left: d * Math.max(240, el.clientWidth * 0.8), behavior: reduced() ? "auto" : "smooth" })
+  }
   return (
-    <Poster
-      onClick={p.onProduct}
-      title={kit.data.words.name || kit.data.name}
-      meta={kit.data.understanding?.kind ?? kit.data.words.tagline ?? "Your product"}
-      tag="Product"
-      shot={
-        shot ? (
-          <span className="relative block aspect-video">
-            <img src={shot.url} alt={shot.shows ?? shot.name} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover object-top" />
-          </span>
-        ) : (
-          <span className="grid aspect-video place-items-center text-fg-3">
-            <span className="flex items-center gap-2 text-body">
-              <UploadSimple size={16} aria-hidden />
-              No screens yet
-            </span>
-          </span>
-        )
-      }
-    />
+    <section aria-label={title} className="trow">
+      <div className="trow-head">
+        <h2>
+          {title}
+          <span className="n">{count}</span>
+        </h2>
+        {!(ends.start && ends.end) && (
+          <div className="trow-nav">
+            <button type="button" aria-label={`Back through ${title}`} disabled={ends.start} onClick={() => by(-1)} className="trow-arrow">
+              <CaretLeft size={16} aria-hidden />
+            </button>
+            <button type="button" aria-label={`More ${title}`} disabled={ends.end} onClick={() => by(1)} className="trow-arrow">
+              <CaretRight size={16} aria-hidden />
+            </button>
+          </div>
+        )}
+      </div>
+      <ul ref={track} className="trow-track">
+        {children}
+      </ul>
+    </section>
   )
 }
 
-/** Films the engine made for you to judge (only when there are some): keep or pass in the review. */
-function Waiting(p: Props) {
-  const s = useServer<Screened[]>("/__lab/screening")
-  const list = (s.data ?? []).filter((f) => f.status === "waiting")
-  if (!list.length) return null
+/** Your video, to pick up where you left it: its poster, and pointed at, the video itself playing in the web player
+    (the export's own renderer: a whole film drawn live, so it only runs while you look at it), beside its name, its
+    length and shape, and the one button that opens it. */
+function Resume({ film, live, product, accent, still, onContinue }: { film: Comp; live?: string; product: string; accent?: string; still: string; onContinue: () => void }) {
+  const [ready, setReady] = useState<string | null>(null)
+  const [hot, setHot] = useState(false)
+  const scenes = film.scenes.length
+  const size = film.size
+  const play = !!live && hot && !reduced()
   return (
-    <section aria-label="Waiting for your verdict" className="dash-section">
-      <div className="dash-head">
-        <h2>
-          Waiting for your verdict<span className="n">{list.length}</span>
-        </h2>
-        <button type="button" onClick={p.onReview} className="dash-more shrink-0">
-          Review them
+    <section aria-label="Your video" className="resume">
+      <button
+        type="button"
+        onClick={onContinue}
+        onPointerEnter={() => setHot(true)}
+        onPointerLeave={() => (setHot(false), setReady(null))}
+        onFocus={() => setHot(true)}
+        onBlur={() => (setHot(false), setReady(null))}
+        aria-label={`Open ${product}'s video in the editor`}
+        className="resume-shot"
+        style={{ "--ar": ratioOf(size) } as CSSProperties}
+      >
+        <CompPoster bare comp={film} product={product} accent={accent} still={still} />
+        {play && <iframe key={live} src={live} title={`${product}'s video, playing`} tabIndex={-1} aria-hidden onLoad={() => setTimeout(() => setReady(live!), 700)} data-ready={ready === live || undefined} />}
+        {!(play && ready === live) && (
+          <span aria-hidden className="resume-play">
+            <Play size={13} weight="fill" />
+            {clock(total(film))}
+          </span>
+        )}
+      </button>
+      <div className="min-w-0">
+        <p className="resume-kicker">Continue editing</p>
+        <h2 className="resume-title">{product}</h2>
+        <p className="resume-meta">
+          {scenes} {scenes === 1 ? "scene" : "scenes"} · {clock(total(film))} · {SHAPE_NAME[size] ?? "Custom"} {ratioName(size)}
+        </p>
+        <button type="button" onClick={onContinue} className="btn-bright mt-5 h-10 px-4 text-ui">
+          Open the editor
+          <ArrowRight size={16} aria-hidden />
         </button>
       </div>
-      <ul className="shelf">
-        {list.slice(0, 8).map((f) => (
-          <Poster key={f.id} onClick={p.onReview} title={f.script.name} meta="Keep it or pass, and say why: the next batch follows." shot={<ScriptPoster bare script={f.script} product={p.product} accent={p.accent} />} />
-        ))}
-      </ul>
     </section>
   )
 }
 
-/** Films you shared for review, with their open notes (only once there are some: an export's panel makes them). */
-function Shared() {
-  type Row = { id: string; name: string; at: string; comments: number; open: number }
-  const s = useServer<Row[]>("/__review/list")
-  const list = s.data ?? []
-  if (!list.length) return null
+/** A template's video, looping: it plays while it's on screen and rests off it, a still first and under reduced
+    motion. A template with no preview yet is drawn as its poster. `own`: the box is the video's own shape, so it
+    fills it; otherwise a square or upright one stands on a soft copy of itself. */
+export function Clip({ id, size, fallback, playing = true, video, onTime, offset = 0, own }: { id: string; size: string; fallback: React.ReactNode; playing?: boolean; video?: React.RefObject<HTMLVideoElement | null>; onTime?: (f: number) => void; /** seconds in to start from: a row of them each at its own moment, never all on the same frame */ offset?: number; own?: boolean }) {
+  const mine = useRef<HTMLVideoElement>(null)
+  const ref = video ?? mine
+  const [failed, setFailed] = useState(false)
+  const cover = own || ratioOf(size) >= 1.6
+  useEffect(() => {
+    const v = ref.current
+    if (!v || failed) return
+    if (!playing || reduced()) {
+      v.pause()
+      return
+    }
+    // all of them play, all the time: the ones you can see (a third of it in view at least); the rest rest, so a page
+    // of rows decodes only what's on screen
+    const io = new IntersectionObserver(([e]) => (e.intersectionRatio >= 0.34 ? void v.play().catch(() => {}) : v.pause()), { threshold: [0, 0.34, 0.67] })
+    io.observe(v)
+    return () => io.disconnect()
+  }, [failed, playing, ref])
+  useEffect(() => {
+    const v = ref.current
+    if (!v || !onTime) return
+    let raf = 0
+    const tick = () => {
+      if (v.duration) onTime(v.currentTime / v.duration)
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [onTime, ref])
+  if (failed) return <>{fallback}</>
   return (
-    <section aria-label="Shared for review" className="dash-section">
-      <div className="dash-head">
-        <h2>
-          Shared for review<span className="n">{list.length}</span>
-        </h2>
-      </div>
-      <ul className="grid gap-1 md:grid-cols-2 xl:grid-cols-3">
-        {list.slice(0, 9).map((r) => (
-          <li key={r.id}>
-            <a href={`/review.html#${r.id}`} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors duration-100 hover:bg-hover">
-              <ChatCircle size={17} aria-hidden className="shrink-0 text-fg-3" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-body font-medium">{r.name}</span>
-                <span className="block truncate text-caption text-fg-3">
-                  {r.comments ? `${r.comments} ${r.comments === 1 ? "note" : "notes"}${r.open ? ` · ${r.open} open` : " · all done"}` : "No notes yet"} · {ago(r.at)}
-                </span>
-              </span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <span className="clip">
+      {!cover && <img src={`/previews/${id}.jpg`} alt="" aria-hidden className="clip-blur" />}
+      <video ref={ref} src={`/previews/${id}.mp4`} poster={`/previews/${id}.jpg`} muted loop playsInline preload="metadata" onError={() => setFailed(true)} onLoadedMetadata={(e) => offset && (e.currentTarget.currentTime = offset % Math.max(1, e.currentTarget.duration))} className={cover ? "clip-cover" : "clip-contain"} />
+    </span>
   )
 }
 
-const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" })
-function ago(iso: string) {
-  const s = (new Date(iso).getTime() - Date.now()) / 1000
-  const [n, unit] = Math.abs(s) < 3600 ? [s / 60, "minute"] : Math.abs(s) < 86400 ? [s / 3600, "hour"] : [s / 86400, "day"]
-  return rtf.format(Math.round(n), unit as Intl.RelativeTimeFormatUnit)
+/** A template on Home: its video in its own shape, and nothing else. Pointed at, its name shows and the pointer says
+    it opens. */
+function TemplateCard({ t, size, product, accent, offset, onOpen }: { t: Template; size: string; product: string; accent?: string; offset?: number; onOpen: () => void }) {
+  const [at, setAt] = useState<number | null>(null)
+  const bar = useRef<HTMLSpanElement>(null)
+  const video = useRef<HTMLVideoElement>(null)
+  return (
+    <button type="button" onClick={onOpen} onPointerEnter={() => setAt(0)} onPointerLeave={() => setAt(null)} aria-label={`${t.name}: preview it`} className="tcard">
+      <Clip id={t.id} size={size} own video={video} offset={offset} fallback={<FilmPoster bare t={t} product={product} accent={accent} />} onTime={at === null ? undefined : (f) => bar.current?.style.setProperty("--f", String(f))} />
+      <span aria-hidden className="tcard-name">
+        {t.name}
+      </span>
+      <span aria-hidden className="tcard-bar">
+        <span ref={bar} />
+      </span>
+    </button>
+  )
+}
+
+/** A template opened big: its video with its controls, what it is in one line, its shape and length, and the one
+    button that makes it yours. */
+function TemplatePreview({ t, facts, product, accent, onClose, onUse }: { t: Template | null; facts: { size: string; seconds: number; scenes: number } | null; product: string; accent?: string; onClose: () => void; onUse: (t: Template) => void }) {
+  // the last one shown stays drawn while the dialog fades out
+  const last = useRef<{ t: Template; facts: NonNullable<typeof facts> } | null>(null)
+  if (t && facts) last.current = { t, facts }
+  const shown = last.current
+  const video = useRef<HTMLVideoElement>(null)
+  const [paused, setPaused] = useState(false)
+  const [f, setF] = useState(0)
+  useEffect(() => setPaused(false), [t])
+  const toggle = () => {
+    const v = video.current
+    if (!v) return
+    if (v.paused) void v.play().catch(() => {})
+    else v.pause()
+    setPaused(!paused)
+  }
+  return (
+    <Dialog open={!!t} onClose={onClose} label={shown ? `${shown.t.name}, a template` : "A template"} className="modal preview">
+      {shown && (
+        <div className="pv">
+          <div className="pv-media">
+            <div className="pv-frame" style={{ "--ar": ratioOf(shown.facts.size) } as CSSProperties}>
+              <Clip key={shown.t.id} id={shown.t.id} size={shown.facts.size} own playing={!!t && !paused} video={video} onTime={setF} fallback={<FilmPoster bare t={shown.t} product={product} accent={accent} />} />
+            </div>
+            <div className="pv-bar">
+              <button type="button" aria-label={paused ? "Play" : "Pause"} onClick={toggle} className="pv-btn">
+                {paused ? <Play size={15} weight="fill" /> : <Pause size={15} weight="fill" />}
+              </button>
+              <span
+                role="slider"
+                tabIndex={0}
+                aria-label="Where in the preview"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(f * 100)}
+                className="pv-track"
+                onPointerDown={(e) => {
+                  const v = video.current
+                  if (!v?.duration) return
+                  const r = e.currentTarget.getBoundingClientRect()
+                  v.currentTime = ((e.clientX - r.left) / r.width) * v.duration
+                }}
+                onKeyDown={(e) => {
+                  const v = video.current
+                  if (!v?.duration || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return
+                  e.preventDefault()
+                  v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + (e.key === "ArrowLeft" ? -1 : 1)))
+                }}
+              >
+                <span style={{ width: `${f * 100}%` }} />
+              </span>
+              <span className="pv-time tabular-nums">{clock((video.current?.duration ?? 0) * f)}</span>
+              <button type="button" aria-label="Full screen" onClick={() => void video.current?.requestFullscreen?.()} className="pv-btn">
+                <CornersOut size={16} />
+              </button>
+            </div>
+          </div>
+          <div className="pv-side">
+            <div className="flex items-start gap-3">
+              <h2 className="pv-title">{shown.t.name}</h2>
+              <button type="button" aria-label="Close" onClick={onClose} className="side-icon -mr-1.5 -mt-0.5">
+                <X size={17} />
+              </button>
+            </div>
+            <p className="mt-2 text-body leading-[1.55] text-fg-2">{gist(shown.t.hint)}</p>
+            <dl className="pv-facts">
+              <div>
+                <dt>Shape</dt>
+                <dd>
+                  {SHAPE_NAME[shown.facts.size] ?? shown.facts.size} · {ratioName(shown.facts.size)}
+                </dd>
+              </div>
+              <div>
+                <dt>Length</dt>
+                <dd className="tabular-nums">
+                  {clock(shown.facts.seconds)} · {shown.facts.scenes} {shown.facts.scenes === 1 ? "scene" : "scenes"}
+                </dd>
+              </div>
+            </dl>
+            <p className="mt-auto pt-6 text-caption leading-[1.5] text-fg-3">Made with {product}'s name, screens and colour. Change anything after.</p>
+            <button type="button" onClick={() => onUse(shown.t)} className="btn-bright mt-3 h-10 w-full justify-center text-ui">
+              Use this template
+              <ArrowRight size={16} aria-hidden />
+            </button>
+          </div>
+        </div>
+      )}
+    </Dialog>
+  )
 }

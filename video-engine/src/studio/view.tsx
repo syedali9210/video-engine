@@ -3,7 +3,7 @@
 // in the scene's order, over a ground the background director blends from one scene to the next. Time decides which
 // scene shows and how the next one takes over. The engine's preview and the export page both draw with this; the clock
 // is theirs (real in the engine, stepped by hand for an export).
-import { createRef, forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react"
+import { createRef, forwardRef, memo, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { DEVICES, viewport, type Device, type ScreenInk } from "../devices"
 import type { Values } from "../registry"
@@ -967,25 +967,48 @@ const SceneView = forwardRef<
       const display = l.font === "display"
       const mono = l.font === "mono"
       const serif = l.font === "serif"
+      const ink = textColor(l.color)
+      const body = textBody({ ...l, text: fillText(l.text) })
+      // a frame or a plate hugs the words (the title's own alignment places it in its box)
+      const held =
+        l.boxed || l.plate ? (
+          <span
+            style={{
+              display: "inline-block",
+              padding: l.plate ? "0.32em 0.6em 0.38em" : "0.3em 0.55em 0.36em",
+              border: l.boxed ? `max(1px, 0.045em) solid ${ink}` : undefined,
+              borderRadius: l.plate ? "0.32em" : 0,
+              background: l.plate ? "rgb(10 10 12 / 0.58)" : undefined,
+              boxShadow: l.plate ? "0 0.2em 0.8em -0.3em rgb(0 0 0 / 0.45)" : undefined,
+            }}
+          >
+            {body}
+          </span>
+        ) : (
+          body
+        )
       inner = (
         <p
           className="m-0 whitespace-pre-wrap text-balance"
           style={{
             fontSize: `calc(${l.size}cqw * var(--vz, 1))`,
             fontWeight: l.weight,
+            fontStyle: l.italic ? "italic" : undefined,
             textAlign: l.align,
             lineHeight: display ? 0.92 : mono ? 1.3 : serif ? 1 : 1.04,
             // through a variable, so a title animation's tracking can widen it from where it rests
-            ["--ls" as string]: display ? "-0.05em" : mono ? "0.16em" : serif ? "-0.02em" : "-0.035em",
+            ["--ls" as string]: l.tracking != null ? `${l.tracking}em` : display ? "-0.05em" : mono ? "0.16em" : serif ? "-0.02em" : "-0.035em",
             letterSpacing: "var(--ls)",
-            textTransform: mono ? "uppercase" : undefined,
-            color: textColor(l.color),
+            textTransform: mono || l.caps ? "uppercase" : undefined,
+            // hollow: its colour only on its edges
+            color: l.outline ? "transparent" : l.plate && !l.color ? "#fafafa" : ink,
+            WebkitTextStroke: l.outline ? `max(1px, 0.028em) ${ink}` : undefined,
             fontFamily: display ? FAMILY.display(brand) : mono ? FAMILY.mono(brand) : serif ? FAMILY.serif() : FAMILY.text(brand),
             // a face without the weight asked for shows its nearest, never a smeared fake bold
             fontSynthesisWeight: "none",
           }}
         >
-          {textBody({ ...l, text: fillText(l.text) })}
+          {held}
         </p>
       )
     } else if (l.kind === "image") {
@@ -1105,7 +1128,7 @@ function ScreenMedia({ src, video, fit = "fill", turn = 0, sw, sh, stepped, styl
 
 /* ---------------- the composition ---------------- */
 
-export const CompositionView = forwardRef<
+const CompositionViewBase = forwardRef<
   ViewHandle,
   {
     comp: Comp
@@ -1442,3 +1465,7 @@ function SelectionFrame({ color }: { color: string }) {
     </span>
   )
 }
+
+/** The composition, drawn: it only draws again when what it's given changes (the stage's own pointer, hover and menus
+    don't redraw it; time moves it through its handle). */
+export const CompositionView = memo(CompositionViewBase)

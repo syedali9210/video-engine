@@ -10,7 +10,7 @@
 //   - the guidelines every proposal is judged by, the runs, and the settings (the Gemini key, the model, the night).
 // The engine's dev server does the work (server/lab.ts).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { ArrowLeft, ArrowsClockwise, Bell, BookOpen, PencilSimpleLine, ChartLineUp, Check, ClockCounterClockwise, Copy, FilmSlate, FilmStrip, Flask, Gear, Info, Lightbulb, ListChecks, Play, Sparkle, Tray, WarningCircle, Wrench, X } from "@phosphor-icons/react"
+import { ArrowLeft, ArrowsClockwise, Bell, BookOpen, PencilSimpleLine, ChartLineUp, Check, ClockCounterClockwise, Copy, FilmSlate, FilmStrip, Flask, Gear, Info, Lightbulb, ListChecks, Play, Sparkle, Tray, WarningCircle, Wrench, X } from "../icons"
 import { field } from "../controls"
 import { Button, Dialog, IconButton, Segmented, Switch, Tabs, useMedia, Select } from "../ui"
 import EFFECTS_GUIDE from "../canvas/effects.md?raw"

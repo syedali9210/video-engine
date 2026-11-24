@@ -4,7 +4,7 @@
 // on "Fix what it can", then checks again, at most three rounds, saying what it did each time.
 import { Problem } from "../States"
 import { useEffect, useRef, useState } from "react"
-import { ArrowsClockwise, Check, WarningCircle, Wrench } from "@phosphor-icons/react"
+import { ArrowsClockwise, Check, WarningCircle, Wrench } from "../icons"
 import { Button } from "../ui"
 import { Glyph } from "../Thinking"
 import type { RenderConfig } from "./config"

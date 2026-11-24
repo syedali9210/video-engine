@@ -3,7 +3,7 @@
 // Adding one moves on to it, so the next ideas continue from there: a film grows a shot at a time.
 import { Glyph } from "../Thinking"
 import { useEffect, useMemo, useState } from "react"
-import { FilmSlate, Lightbulb, X } from "@phosphor-icons/react"
+import { FilmSlate, Lightbulb, X } from "../icons"
 import { field } from "../controls"
 import { Button, Dialog, IconButton, Select } from "../ui"
 import type { Comp } from "./comp"
@@ -12,7 +12,7 @@ import { lastShot, nextShots, toScript, type ScriptShot, type ShotIdea } from ".
 import { artistShots } from "./artist"
 import { planCut } from "./cuts"
 import type { Copy } from "./copy"
-import { PaintBrush } from "@phosphor-icons/react"
+import { PaintBrush } from "../icons"
 
 /** A shot in a few words: how long, how close, how the camera moves, what's in it. */
 function gist(sh: ScriptShot) {

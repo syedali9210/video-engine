@@ -3,7 +3,7 @@
 // `explain` turns any error the engine meets into those words and that step: the engine's server isn't answering, the
 // network's gone, the AI isn't set up, it's busy, it's out of requests for today, it took too long.
 import { createContext, useContext, type ReactNode } from "react"
-import { ArrowClockwise, CloudSlash, FilmReel, Gear, Hourglass, Key, PlugsConnected, WarningCircle, type Icon } from "@phosphor-icons/react"
+import { ArrowClockwise, CloudSlash, FilmReel, Gear, Hourglass, Key, PlugsConnected, WarningCircle, type Icon } from "./icons"
 import { explain, type Trouble } from "./trouble"
 
 export { explain }

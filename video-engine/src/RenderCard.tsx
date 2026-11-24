@@ -2,7 +2,7 @@
 // that changes, a quip or a tip), the frame it's on and about how long is left. It folds into a pill if it's in the
 // way, says plainly when the file is ready (and checked), and when something went wrong, the step that helps.
 import { useEffect, useRef, useState } from "react"
-import { ArrowsInSimple, ArrowsOutSimple, SlidersHorizontal, WarningCircle, X } from "@phosphor-icons/react"
+import { ArrowsInSimple, ArrowsOutSimple, SlidersHorizontal, WarningCircle, X } from "./icons"
 import type { ExportState } from "./studio/export"
 import { Making, ProgressRing } from "./Thinking"
 import { Problem } from "./States"

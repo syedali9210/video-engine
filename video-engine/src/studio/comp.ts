@@ -114,6 +114,18 @@ export type TextLayer = Base &
   paint?: Paint[]
   /** "custom": its own animation, piece by piece (textanim.ts) */
   animation?: TextAnim
+  /** its style (the Text panel's styles, the bar over a picked title): set in italics */
+  italic?: boolean
+  /** hollow: only its edges, in its colour */
+  outline?: boolean
+  /** a thin frame round it, in its colour */
+  boxed?: boolean
+  /** on a soft dark plate, to read over a busy picture (a lower third) */
+  plate?: boolean
+  /** all capitals */
+  caps?: boolean
+  /** letter spacing in em (its face's own when unset) */
+  tracking?: number
 }
 /** A screen taken apart into its components (a header, a search bar, tabs, cards, a tab bar), each a live plate cut
     from the running screen. The screen sits in its device, drawn flat; the components lift out onto the table beside
@@ -301,6 +313,14 @@ export const XFADE = 0.7
 export const CUT_DUR: Record<Transition, number> = { cut: 0, fade: XFADE, dissolve: XFADE, push: XFADE, zoom: XFADE, blur: XFADE, flash: XFADE, whip: 0.42, through: 0.56, iris: 0.8, wipe: 0.75 }
 
 export const uid = () => Math.random().toString(36).slice(2, 9)
+/** A scene's name as people read it: the generator names a scene "kind: its words" ("words: Meet your new friend.",
+    "engine: dither"); the kind is the engine's, the words are the scene. */
+export const sceneLabel = (name: string) => {
+  const m = /^([a-z]+):\s*(.*)$/.exec(name)
+  if (!m) return name
+  const t = m[2].trim() || m[1]
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
 export const total = (c: Comp) => c.scenes.reduce((s, x) => s + x.duration, 0)
 export const starts = (c: Comp) => c.scenes.reduce<number[]>((a, x, i) => [...a, i ? a[i - 1] + c.scenes[i - 1].duration : 0], [])
 

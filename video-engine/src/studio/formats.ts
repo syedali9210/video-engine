@@ -8,8 +8,9 @@ import type { LibShot } from "./shots.ts"
 
 type Size = "16x9" | "1x1" | "9x16"
 type Box = { x: number; y: number; w: number }
-type Layer = { id: string; kind: string; anim?: string; from?: number; rate?: number; aspect?: number; box?: Box; hidden?: boolean }
-type Scene = { id: string; name: string; duration: number; look?: { fill?: string }; layers: Layer[] }
+type Layer = { id: string; kind: string; anim?: string; from?: number; rate?: number; aspect?: number; box?: Box; hidden?: boolean; values?: Record<string, unknown> }
+type View = { x: number; y: number; zoom: number }
+type Scene = { id: string; name: string; duration: number; look?: { fill?: string }; layers: Layer[]; view?: View; view2?: View }
 type Comp = { size: string; scenes: Scene[] }
 type Spot = { x?: number; y?: number; w?: number; h?: number }
 /** per shot: where its action is for each frame shape, `words` the box its titles take (fractions of its frame), and
@@ -23,6 +24,58 @@ const r3 = (x: number) => Math.round(x * 1000) / 1000
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 /** room kept around titles that are fitted in */
 const MARGIN = 0.06
+/** films the generator draws (film-flow) lay themselves out in any frame: their layer takes the frame's shape, edge to
+    edge, and the film grows its world taller or wider to fill it (never letterboxed) */
+const FILLS = new Set(["film-flow"])
+const fills = (l: Layer) => l.kind === "component" && !!l.anim && FILLS.has(l.anim)
+/** A film whose generated scenes sit boxed in a frame of another shape (made before they could fill one) takes the
+    frame's shape. Anything else is left as it is. */
+export function unboxed<C extends Comp>(comp: C): C {
+  const A = ASPECT[comp.size] ?? 16 / 9
+  const boxed = (l: Layer) => fills(l) && Math.abs((l.aspect ?? A) - A) > 0.01 && (l.box?.w ?? 1) >= 0.99
+  if (!comp.scenes.some((sc) => sc.layers.some(boxed))) return comp
+  return { ...comp, scenes: comp.scenes.map((sc) => ({ ...sc, layers: sc.layers.map((l) => (boxed(l) ? { ...l, aspect: A, box: { x: 0.5, y: 0.5, w: 1 } } : l)) })) }
+}
+/** A video saved while the stage still zoomed or moved a scene's framing at a scroll or a drag, and sized or turned one
+    part of a film on its own (its words, parts of their own, stayed as they were): the framing back to the whole
+    frame (a directed film's slow push, up to 110%, kept) and every part's size and turn back to the film's. The rest
+    of a part's changes (colour, fill, place, hidden, picture) stay. Run once on a saved video. */
+export function calmed<C extends Comp>(comp: C): C {
+  const off = (v?: View) => !!v && (v.zoom > 1.15 || v.zoom < 0.9 || Math.abs(v.x - 0.5) > 0.04 || Math.abs(v.y - 0.5) > 0.04)
+  let changed = false
+  const scenes = comp.scenes.map((sc) => {
+    let out: Scene = sc
+    if (off(sc.view) || off(sc.view2)) {
+      const { view: _a, view2: _b, ...rest } = sc
+      out = rest
+      changed = true
+    }
+    const layers = out.layers.map((l) => {
+      const raw = l.values?.looks
+      if (l.kind !== "component" || typeof raw !== "string" || !raw) return l
+      let looks: Record<string, Record<string, unknown>>
+      try {
+        looks = JSON.parse(raw)
+      } catch {
+        return l
+      }
+      let touched = false
+      for (const [k, v] of Object.entries(looks)) {
+        if (!v || !("scale" in v || "rotate" in v)) continue
+        const { scale: _s, rotate: _r, ...rest } = v
+        touched = true
+        if (Object.keys(rest).length) looks[k] = rest
+        else delete looks[k]
+      }
+      if (!touched) return l
+      changed = true
+      return { ...l, values: { ...l.values, looks: JSON.stringify(looks) } }
+    })
+    return { ...out, layers }
+  })
+  return changed ? ({ ...comp, scenes } as C) : comp
+}
+
 const shotOf = (l: Layer, lib: LibShot[]) => (l.kind === "component" && l.from !== undefined ? lib.find((s) => s.film === l.anim && Math.abs(s.at - (l.from ?? 0)) < 0.05) : undefined)
 
 /** The film in another frame shape: each template shot covering it, its action kept in view; titles narrowed. */
@@ -34,6 +87,8 @@ export function reframe<C extends Comp>(comp: C, size: string, lib: LibShot[], f
     scenes: comp.scenes.map((sc) => {
       let ground: string | undefined
       const layers = sc.layers.map((l) => {
+        // a generated film fills the new frame, laid out for it
+        if (fills(l)) return { ...l, aspect: A, box: { x: 0.5, y: 0.5, w: 1 } }
         if (l.kind === "component" && l.from !== undefined && l.aspect) {
           const shot = focus[shotOf(l, lib)?.id ?? ""]
           const f = shot?.[nearest(A)] ?? {}

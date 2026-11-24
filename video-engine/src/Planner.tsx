@@ -3,7 +3,7 @@
 // gets a shot with the reason it was picked; any can be swapped for the next best. Then it opens as one film, one look
 // laid over all of it, the product's words and screens in every shot.
 import { useMemo, useState } from "react"
-import { ArrowSquareOut, MagicWand } from "@phosphor-icons/react"
+import { ArrowSquareOut, MagicWand } from "./icons"
 import { field } from "./controls"
 import { Button, Segmented, Select } from "./ui"
 import { Glyph } from "./Thinking"

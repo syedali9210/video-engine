@@ -2,7 +2,7 @@
 // together; the film sits over the reference at a chosen opacity, or in difference (where they match it goes black,
 // where they don't it lights up). How a replica is checked by eye: same moment, one over the other, never from memory.
 import { useEffect, useRef, useState } from "react"
-import { Pause, Play } from "@phosphor-icons/react"
+import { Pause, Play } from "../icons"
 import { SliderField } from "../controls"
 import { ANIMS, byId } from "../registry"
 import { IconButton, Segmented, Select } from "../ui"

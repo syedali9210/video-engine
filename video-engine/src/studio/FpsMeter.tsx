@@ -2,7 +2,7 @@
 // dropped, struggling). "Find what's slow" measures it: the scene playing is timed as it is, then with each of its
 // layers hidden in turn, and the layer whose absence saves the most time a frame is named, with what it costs.
 import { useEffect, useRef, useState } from "react"
-import { Gauge } from "@phosphor-icons/react"
+import { Gauge } from "../icons"
 import { Button, Popover } from "../ui"
 import { Glyph } from "../Thinking"
 import type { Comp } from "./comp"

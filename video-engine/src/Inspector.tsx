@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { CaretUpDown, Check, Copy, Cube, FileZip, Terminal, Warning, WarningCircle } from "@phosphor-icons/react";
+import { CaretUpDown, Check, Copy, Cube, FileZip, Terminal, Warning, WarningCircle } from "./icons";
 import type { AnimMeta, Value, Values } from "./registry";
 import { type Device } from "./devices";
 import { detectHost, deviceLoad, type Perf, type Suggestion } from "./suggest";

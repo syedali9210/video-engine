@@ -1,0 +1,303 @@
+// The app's icons: one set everywhere, Hugeicons (stroke, rounded corners), drawn on a 24 grid at 1.5 px, 2 px for
+// weight="bold". Each keeps the name the app has always called it by (Phosphor's), so a screen imports what it means and
+// the whole app changes set here. The few marks that read as solids (play, pause, skip, a sparkle) fill when a screen
+// asks for weight="fill"; anything else drawn "fill" is drawn bold. `AiChat` is the assistant's own mark.
+import { forwardRef, type ComponentType, type SVGProps } from "react"
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
+import {
+  Add01Icon,
+  AiChat02Icon,
+  Album02Icon,
+  Alert02Icon,
+  AlertCircleIcon,
+  AppleIcon,
+  ArrowDataTransferHorizontalIcon,
+  ArrowDown01Icon,
+  ArrowDown02Icon,
+  ArrowExpand01Icon,
+  ArrowLeft01Icon,
+  ArrowLeft02Icon,
+  ArrowRight01Icon,
+  ArrowRight02Icon,
+  ArrowShrink02Icon,
+  ArrowShrinkIcon,
+  ArrowTurnBackwardIcon,
+  ArrowTurnForwardIcon,
+  ArrowUp01Icon,
+  ArrowUp02Icon,
+  BlendIcon,
+  BookOpen01Icon,
+  Bookmark01Icon,
+  Brain02Icon,
+  BubbleChatIcon,
+  Cancel01Icon,
+  CenterFocusIcon,
+  ChartLineData01Icon,
+  Chatting01Icon,
+  CheckListIcon,
+  CheckmarkCircle02Icon,
+  CircleIcon,
+  ClapperboardIcon,
+  ClipboardIcon,
+  CloudOffIcon,
+  ColorPickerIcon,
+  ColorsIcon,
+  Compass01Icon,
+  ComputerTerminal01Icon,
+  Copy01Icon,
+  Copy02Icon,
+  CreditCardIcon,
+  CornerDownLeftIcon,
+  CubeIcon,
+  Cursor01Icon,
+  CursorPointer01Icon,
+  DashboardSpeed01Icon,
+  Delete02Icon,
+  Download01Icon,
+  DragDropVerticalIcon,
+  FileScriptIcon,
+  FileZipIcon,
+  Film01Icon,
+  Film02Icon,
+  FlashIcon,
+  Folder01Icon,
+  FullScreenIcon,
+  Globe02Icon,
+  GridViewIcon,
+  HandIcon,
+  HelpCircleIcon,
+  HistoryIcon,
+  Home09Icon,
+  HourglassIcon,
+  Idea01Icon,
+  Image01Icon,
+  InboxIcon,
+  InformationCircleIcon,
+  Key01Icon,
+  KeyboardIcon,
+  LaptopIcon,
+  Layers01Icon,
+  Layout01Icon,
+  LayoutTwoRowIcon,
+  LineIcon,
+  LineSquiggleIcon,
+  LinkSquare02Icon,
+  MagicWand01Icon,
+  Message01Icon,
+  Mic01Icon,
+  MinusSignIcon,
+  MonitorIcon,
+  MonitorSmartphoneIcon,
+  Moon02Icon,
+  MoreHorizontalIcon,
+  NextIcon,
+  Notification01Icon,
+  PackageIcon,
+  PaintBoardIcon,
+  PaintBrush02Icon,
+  PaintBucketIcon,
+  PartyIcon,
+  PauseIcon,
+  PencilEdit01Icon,
+  PencilEdit02Icon,
+  PlayIcon,
+  PlugSocketIcon,
+  PreviousIcon,
+  QuoteDownIcon,
+  Redo02Icon,
+  RefreshIcon,
+  Robot01Icon,
+  Route01Icon,
+  Scissor01Icon,
+  Search01Icon,
+  Settings02Icon,
+  Shapes01Icon,
+  ShuffleIcon,
+  SidebarLeftIcon,
+  SlidersHorizontalIcon,
+  SmartPhone01Icon,
+  SparklesIcon,
+  SpoonAndForkIcon,
+  SquareIcon,
+  Sun03Icon,
+  SwatchIcon,
+  Tablet01Icon,
+  Target02Icon,
+  TestTube01Icon,
+  TextAlignCenterIcon,
+  TextAlignLeftIcon,
+  TextAlignRightIcon,
+  TextBoldIcon,
+  TextFontIcon,
+  TextItalicIcon,
+  ThumbsDownIcon,
+  ThumbsUpIcon,
+  Tick02Icon,
+  Timer01Icon,
+  UnavailableIcon,
+  Undo02Icon,
+  UnfoldMoreIcon,
+  Unlink01Icon,
+  Upload01Icon,
+  ViewIcon,
+  ViewOffSlashIcon,
+  Wrench01Icon,
+} from "@hugeicons/core-free-icons"
+
+export type IconWeight = "thin" | "light" | "regular" | "bold" | "fill" | "duotone"
+export type IconProps = Omit<SVGProps<SVGSVGElement>, "ref" | "strokeWidth"> & { strokeWidth?: number; size?: number | string; weight?: IconWeight; color?: string; mirrored?: boolean; alt?: string }
+export type Icon = ComponentType<IconProps>
+
+const solid = (d: IconSvgElement): IconSvgElement => d.map(([tag, a]) => [tag, { ...a, fill: "currentColor" }] as const)
+const STROKE: Record<IconWeight, number> = { thin: 1.25, light: 1.25, regular: 1.5, duotone: 1.5, bold: 2, fill: 2 }
+
+function icon(name: string, d: IconSvgElement, fills = false) {
+  const full = fills ? solid(d) : d
+  const C = forwardRef<SVGSVGElement, IconProps>(function Glyph({ size = "1em", weight = "regular", strokeWidth, mirrored, alt, style, ...rest }, ref) {
+    const fill = weight === "fill" && fills
+    return <HugeiconsIcon ref={ref} icon={fill ? full : d} size={size} strokeWidth={strokeWidth ?? (fill ? 1.5 : STROKE[weight])} aria-label={alt} style={mirrored ? { ...style, transform: "scaleX(-1)" } : style} {...rest} />
+  })
+  C.displayName = name
+  return C
+}
+
+export const X = icon("X", Cancel01Icon)
+export const WarningCircle = icon("WarningCircle", AlertCircleIcon)
+export const Check = icon("Check", Tick02Icon)
+export const ArrowsClockwise = icon("ArrowsClockwise", RefreshIcon)
+export const Play = icon("Play", PlayIcon, true)
+export const Plus = icon("Plus", Add01Icon)
+export const UploadSimple = icon("UploadSimple", Upload01Icon)
+export const Trash = icon("Trash", Delete02Icon)
+export const Sparkle = icon("Sparkle", SparklesIcon, true)
+export const FilmSlate = icon("FilmSlate", ClapperboardIcon)
+export const MagnifyingGlass = icon("MagnifyingGlass", Search01Icon)
+export const FilmStrip = icon("FilmStrip", Film01Icon)
+export const Pause = icon("Pause", PauseIcon, true)
+export const Lightbulb = icon("Lightbulb", Idea01Icon)
+export const DownloadSimple = icon("DownloadSimple", Download01Icon)
+export const ArrowUp = icon("ArrowUp", ArrowUp02Icon)
+export const ArrowSquareOut = icon("ArrowSquareOut", LinkSquare02Icon)
+export const Wrench = icon("Wrench", Wrench01Icon)
+export const Tray = icon("Tray", InboxIcon)
+export const PaintBrush = icon("PaintBrush", PaintBrush02Icon)
+export const MagicWand = icon("MagicWand", MagicWand01Icon)
+export const ImageSquare = icon("ImageSquare", Image01Icon)
+export const Copy = icon("Copy", Copy01Icon)
+export const CaretRight = icon("CaretRight", ArrowRight01Icon)
+export const BookOpen = icon("BookOpen", BookOpen01Icon)
+export const ArrowLeft = icon("ArrowLeft", ArrowLeft02Icon)
+export const ArrowDown = icon("ArrowDown", ArrowDown02Icon)
+export const ArrowCounterClockwise = icon("ArrowCounterClockwise", Undo02Icon)
+export const SlidersHorizontal = icon("SlidersHorizontal", SlidersHorizontalIcon)
+export const FilmReel = icon("FilmReel", Film02Icon)
+export const EyeSlash = icon("EyeSlash", ViewOffSlashIcon)
+export const Eye = icon("Eye", ViewIcon)
+export const DeviceMobile = icon("DeviceMobile", SmartPhone01Icon)
+export const CopySimple = icon("CopySimple", Copy02Icon)
+export const ClockCounterClockwise = icon("ClockCounterClockwise", HistoryIcon)
+export const CaretUpDown = icon("CaretUpDown", UnfoldMoreIcon)
+export const CaretDown = icon("CaretDown", ArrowDown01Icon)
+export const TextT = icon("TextT", TextFontIcon)
+export const SquaresFour = icon("SquaresFour", GridViewIcon)
+export const Square = icon("Square", SquareIcon, true)
+export const Scissors = icon("Scissors", Scissor01Icon)
+export const PencilSimpleLine = icon("PencilSimpleLine", PencilEdit02Icon)
+export const PaintBucket = icon("PaintBucket", PaintBucketIcon)
+export const Package = icon("Package", PackageIcon)
+export const ListChecks = icon("ListChecks", CheckListIcon)
+export const Lightning = icon("Lightning", FlashIcon)
+export const Info = icon("Info", InformationCircleIcon)
+export const Image = icon("Image", Image01Icon)
+export const House = icon("House", Home09Icon)
+export const GearSix = icon("GearSix", Settings02Icon)
+export const Gear = icon("Gear", Settings02Icon)
+export const FrameCorners = icon("FrameCorners", CenterFocusIcon)
+export const Flask = icon("Flask", TestTube01Icon)
+export const Eyedropper = icon("Eyedropper", ColorPickerIcon)
+export const DotsThree = icon("DotsThree", MoreHorizontalIcon)
+export const Cursor = icon("Cursor", Cursor01Icon)
+export const Cube = icon("Cube", CubeIcon)
+export const CornersOut = icon("CornersOut", FullScreenIcon)
+export const Circle = icon("Circle", CircleIcon, true)
+export const ChatCircleText = icon("ChatCircleText", BubbleChatIcon)
+export const ChatCircle = icon("ChatCircle", Message01Icon)
+export const ChartLineUp = icon("ChartLineUp", ChartLineData01Icon)
+export const CaretUp = icon("CaretUp", ArrowUp01Icon)
+export const ArrowsLeftRight = icon("ArrowsLeftRight", ArrowDataTransferHorizontalIcon)
+export const ArrowRight = icon("ArrowRight", ArrowRight02Icon)
+export const ArrowClockwise = icon("ArrowClockwise", Redo02Icon)
+export const Warning = icon("Warning", Alert02Icon)
+export const Timer = icon("Timer", Timer01Icon)
+export const ThumbsUp = icon("ThumbsUp", ThumbsUpIcon)
+export const ThumbsDown = icon("ThumbsDown", ThumbsDownIcon)
+export const TextItalic = icon("TextItalic", TextItalicIcon)
+export const TextB = icon("TextB", TextBoldIcon)
+export const TextAlignRight = icon("TextAlignRight", TextAlignRightIcon)
+export const TextAlignLeft = icon("TextAlignLeft", TextAlignLeftIcon)
+export const TextAlignCenter = icon("TextAlignCenter", TextAlignCenterIcon)
+export const Terminal = icon("Terminal", ComputerTerminal01Icon)
+export const Swatches = icon("Swatches", SwatchIcon)
+export const Sun = icon("Sun", Sun03Icon)
+export const Stack = icon("Stack", Layers01Icon)
+export const SkipForward = icon("SkipForward", NextIcon, true)
+export const SkipBack = icon("SkipBack", PreviousIcon, true)
+export const SidebarSimple = icon("SidebarSimple", SidebarLeftIcon)
+export const Shuffle = icon("Shuffle", ShuffleIcon)
+export const Shapes = icon("Shapes", Shapes01Icon)
+export const Rows = icon("Rows", LayoutTwoRowIcon)
+export const Quotes = icon("Quotes", QuoteDownIcon)
+export const Question = icon("Question", HelpCircleIcon)
+export const Prohibit = icon("Prohibit", UnavailableIcon)
+export const PlugsConnected = icon("PlugsConnected", PlugSocketIcon)
+export const Path = icon("Path", Route01Icon)
+export const Palette = icon("Palette", PaintBoardIcon)
+export const Moon = icon("Moon", Moon02Icon)
+export const Minus = icon("Minus", MinusSignIcon)
+export const Microphone = icon("Microphone", Mic01Icon)
+export const LinkBreak = icon("LinkBreak", Unlink01Icon)
+export const LineSegment = icon("LineSegment", LineIcon)
+export const Laptop = icon("Laptop", LaptopIcon)
+export const Keyboard = icon("Keyboard", KeyboardIcon)
+export const Key = icon("Key", Key01Icon)
+export const Images = icon("Images", Album02Icon)
+export const Hourglass = icon("Hourglass", HourglassIcon)
+export const Gradient = icon("Gradient", ColorsIcon)
+export const Globe = icon("Globe", Globe02Icon)
+export const Gauge = icon("Gauge", DashboardSpeed01Icon)
+export const FolderSimple = icon("FolderSimple", Folder01Icon)
+export const FileZip = icon("FileZip", FileZipIcon)
+export const FileCode = icon("FileCode", FileScriptIcon)
+export const DotsSixVertical = icon("DotsSixVertical", DragDropVerticalIcon)
+export const DeviceTablet = icon("DeviceTablet", Tablet01Icon)
+export const CursorClick = icon("CursorClick", CursorPointer01Icon)
+export const Crosshair = icon("Crosshair", Target02Icon)
+export const CornersIn = icon("CornersIn", ArrowShrinkIcon)
+export const Compass = icon("Compass", Compass01Icon)
+export const CloudSlash = icon("CloudSlash", CloudOffIcon)
+export const ClipboardText = icon("ClipboardText", ClipboardIcon)
+export const CheckCircle = icon("CheckCircle", CheckmarkCircle02Icon)
+export const CaretLeft = icon("CaretLeft", ArrowLeft01Icon)
+export const Brain = icon("Brain", Brain02Icon)
+export const BookmarkSimple = icon("BookmarkSimple", Bookmark01Icon)
+export const Bell = icon("Bell", Notification01Icon)
+export const ArrowsOutSimple = icon("ArrowsOutSimple", ArrowExpand01Icon)
+export const ArrowsInSimple = icon("ArrowsInSimple", ArrowShrink02Icon)
+export const ArrowArcRight = icon("ArrowArcRight", ArrowTurnForwardIcon)
+export const ArrowArcLeft = icon("ArrowArcLeft", ArrowTurnBackwardIcon)
+export const AppleLogo = icon("AppleLogo", AppleIcon, true)
+export const CubeTransparent = icon("CubeTransparent", CubeIcon)
+export const Devices = icon("Devices", MonitorSmartphoneIcon)
+export const Hand = icon("Hand", HandIcon)
+export const Monitor = icon("Monitor", MonitorIcon)
+export const PencilSimple = icon("PencilSimple", PencilEdit01Icon)
+export const Scribble = icon("Scribble", LineSquiggleIcon)
+export const ChatsCircle = icon("ChatsCircle", Chatting01Icon)
+export const CirclesThree = icon("CirclesThree", BlendIcon)
+export const Confetti = icon("Confetti", PartyIcon)
+export const CreditCard = icon("CreditCard", CreditCardIcon)
+export const ForkKnife = icon("ForkKnife", SpoonAndForkIcon)
+export const Layout = icon("Layout", Layout01Icon)
+export const Robot = icon("Robot", Robot01Icon)
+export const AiChat = icon("AiChat", AiChat02Icon)
+export const CornerDownLeft = icon("CornerDownLeft", CornerDownLeftIcon)

@@ -3,7 +3,7 @@
 //   review.html#<review id>
 import { useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
-import { ChatCircle, Check, LinkBreak, Pause, Play } from "@phosphor-icons/react"
+import { ChatCircle, Check, LinkBreak, Pause, Play } from "./icons"
 import { Empty, Problem, Skeleton } from "./States"
 import "./engine.css"
 
@@ -155,7 +155,7 @@ function ReviewPage() {
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="What should change?" aria-label="Your note" className="block w-full resize-none rounded-md bg-surface-2 px-2.5 py-2 text-body text-fg outline-none placeholder:text-fg-3 focus:shadow-[0_0_0_1px_var(--sel)]" />
           <div className="flex gap-2">
             <input value={by} onChange={(e) => setBy(e.target.value)} placeholder="Your name" aria-label="Your name" className="h-8 min-w-0 flex-1 rounded-md bg-surface-2 px-2.5 text-body text-fg outline-none placeholder:text-fg-3 focus:shadow-[0_0_0_1px_var(--sel)]" />
-            <button type="submit" disabled={!text.trim()} className="h-8 rounded-md bg-fg px-3 text-body font-medium text-surface disabled:opacity-40">
+            <button type="submit" disabled={!text.trim()} className="h-8 rounded-md bg-inverse px-3 text-body font-medium text-fg disabled:opacity-40">
               Leave it
             </button>
           </div>

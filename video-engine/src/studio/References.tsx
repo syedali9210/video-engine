@@ -6,7 +6,7 @@
 import { Problem } from "../States"
 import { Glyph, Thinking } from "../Thinking"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { ArrowsClockwise, CopySimple, FilmReel, Lightbulb, MagicWand, MagnifyingGlass, Trash, UploadSimple, WarningCircle } from "@phosphor-icons/react"
+import { ArrowsClockwise, CopySimple, FilmReel, Lightbulb, MagicWand, MagnifyingGlass, Trash, UploadSimple, WarningCircle } from "../icons"
 import { field } from "../controls"
 import { AREAS, CATEGORIES, type Area, type KitGround, type KitTitle, type Reference } from "../refs"
 import { CategoryChips } from "../shell"

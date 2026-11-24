@@ -5,7 +5,7 @@
 import { Problem } from "../States"
 import { burstAt, Snooze } from "../fun"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { ArrowSquareOut, ArrowsClockwise, ChartLineUp, Check, FilmStrip, Lightbulb, Play, X } from "@phosphor-icons/react"
+import { ArrowSquareOut, ArrowsClockwise, ChartLineUp, Check, FilmStrip, Lightbulb, Play, X } from "../icons"
 import { field } from "../controls"
 import { Button, IconButton } from "../ui"
 import { Glyph } from "../Thinking"

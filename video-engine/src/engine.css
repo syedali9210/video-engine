@@ -156,6 +156,8 @@
     background: var(--canvas);
     color: var(--fg);
     font-family: var(--font-ui);
+    font-feature-settings: var(--font-ui-features);
+    font-optical-sizing: auto;
     font-size: 13px;
     line-height: 18px;
     -webkit-font-smoothing: antialiased;
@@ -384,6 +386,26 @@
   }
   .fade-in {
     animation: fade-in 200ms var(--ease-out);
+  }
+  /* what a tab shows, coming in when the tab changes (keyed on the tab): a fade and a 4 px rise */
+  @keyframes tab-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  .tab-in {
+    animation: tab-in 240ms var(--ease-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tab-in,
+    .fade-in {
+      animation: none;
+    }
+    .opt-mark,
+    .words-mark {
+      transition: none;
+    }
   }
   /* a web page can keep loading forever (a streaming video): after a while, show whatever it has */
   @keyframes veil-out {
@@ -758,10 +780,10 @@ html:not(.tips) .hint {
   }
   .btn-ink {
     background: var(--btn-ink);
-    color: var(--on-accent);
+    color: var(--text-inverse);
   }
   .btn-ink:hover {
-    background: color-mix(in srgb, var(--btn-ink) 86%, var(--bg-app));
+    background: var(--bg-inverse-hover);
   }
   .btn-2 {
     background: var(--btn-2);
@@ -778,7 +800,7 @@ html:not(.tips) .hint {
   .chip[aria-pressed="true"] {
     background: var(--btn-ink);
     box-shadow: var(--btn-ink-sh);
-    color: var(--on-accent);
+    color: var(--text-inverse);
   }
   /* the signature gradient as type */
   .brand-text {
@@ -823,13 +845,102 @@ html:not(.tips) .hint {
 /* ---- the command palette: high on the screen, wide, one fixed height so results never jump it ---- */
 @layer components {
   dialog.modal.palette {
-    margin-top: 12vh;
-    width: min(640px, calc(100vw - 32px));
-    height: min(520px, calc(100dvh - 16vh));
-    max-height: min(520px, calc(100dvh - 16vh));
+    margin-top: 14vh;
+    width: min(600px, calc(100vw - 32px));
+    height: min(480px, calc(100dvh - 18vh));
+    max-height: min(480px, calc(100dvh - 18vh));
     border-radius: var(--radius-2xl);
     box-shadow: var(--sh-lg);
   }
+}
+/* the field: big, quiet, no box of its own; a hairline under it */
+.pal-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--border-1);
+}
+.pal-field input {
+  height: 58px;
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  font-size: 16px;
+  color: var(--text-1);
+  outline: none;
+}
+.pal-field input::placeholder {
+  color: var(--text-3);
+}
+.pal-key {
+  flex-shrink: 0;
+  min-width: 22px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--text-3);
+  text-align: center;
+}
+.pal-group {
+  padding-top: 10px;
+}
+.pal-group + .pal-group {
+  margin-top: 4px;
+}
+.pal-head {
+  padding: 2px 10px 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.pal-row {
+  display: flex;
+  height: 44px;
+  cursor: pointer;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px;
+  border-radius: var(--radius-lg);
+  transition: background-color var(--dur-1) ease;
+}
+.pal-row[aria-selected="true"] {
+  background: var(--bg-hover);
+}
+.pal-glyph {
+  display: grid;
+  height: 30px;
+  width: 30px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  color: var(--text-2);
+}
+.pal-row[aria-selected="true"] .pal-glyph {
+  color: var(--text-1);
+}
+/* a template: its own still, 16:9 */
+.pal-pic {
+  position: relative;
+  height: 30px;
+  width: 53px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: #0b0b0c;
+  box-shadow: 0 0 0 1px var(--border-1);
+}
+.pal-pic img {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
 }
 
 /* ---- a toast: fades in ---- */
@@ -880,25 +991,18 @@ html.vt-swap::view-transition-new(root) {
 }
 @layer components {
   /* the mark dances when the engine finishes something: the dot runs its arc again and lands */
-  .live-logo circle {
+  .live-logo .slit {
     transform-box: view-box;
   }
-  .live-logo.dancing .dot {
-    animation: logo-run 900ms var(--ease-out) both;
+  .live-logo.dancing .slit {
+    animation: logo-run 760ms var(--ease-out) both;
   }
-  .live-logo.dancing .g1 {
-    animation: logo-run 900ms var(--ease-out) 60ms both;
-  }
-  .live-logo.dancing .g2 {
-    animation: logo-run 900ms var(--ease-out) 120ms both;
+  .live-logo.dancing .s1 {
+    animation-delay: 90ms;
   }
   @keyframes logo-run {
     0% {
-      transform: translate(-11px, 9px) scale(0.5);
-      opacity: 0;
-    }
-    60% {
-      opacity: 1;
+      transform: translateX(-12px);
     }
   }
   /* z's drifting up off a sleeping list */
@@ -916,8 +1020,8 @@ html.vt-swap::view-transition-new(root) {
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .live-logo circle,
-    .live-logo.dancing circle,
+    .live-logo .slit,
+    .live-logo.dancing .slit,
     .snooze {
       animation: none;
     }
@@ -991,9 +1095,81 @@ html.vt-swap::view-transition-new(root) {
   display: flex;
   height: 36px;
   align-items: center;
-  gap: 10px;
-  padding: 0 4px 0 6px;
+  gap: 4px;
+  padding: 0 0 0 2px;
   margin-bottom: 14px;
+}
+/* the mark and the name: one button home */
+.side-mark {
+  display: flex;
+  height: 32px;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+  padding: 0 8px 0 6px;
+  border-radius: var(--radius-md);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--text-1);
+  transition: background-color var(--dur-1) ease;
+}
+.side-mark:hover {
+  background: var(--bg-hover);
+}
+.sidebar[data-collapsed="true"] .side-mark {
+  width: 40px;
+  justify-content: center;
+  padding: 0;
+}
+/* a bare glyph in the sidebar's top row (Search, fold) */
+.side-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: var(--radius-md);
+  color: var(--text-3);
+  transition:
+    color var(--dur-1) ease,
+    background-color var(--dur-1) ease;
+}
+.side-icon svg {
+  width: 17px;
+  height: 17px;
+}
+.side-icon:hover {
+  color: var(--text-1);
+  background: var(--bg-hover);
+}
+/* New video: the one bright button of a page, first in the nav */
+.side-new {
+  display: flex;
+  height: 36px;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--radius-md);
+  background: var(--bg-inverse);
+  box-shadow: var(--primary-edge);
+  color: var(--text-inverse);
+  font-size: 13.5px;
+  font-weight: 550;
+  transition: background-color var(--dur-1) ease;
+}
+.side-new:hover {
+  background: var(--bg-inverse-hover);
+}
+.side-new svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.sidebar[data-collapsed="true"] .side-new {
+  width: 40px;
+  height: 40px;
+  gap: 0;
 }
 .side-label {
   min-width: 0;
@@ -1102,10 +1278,11 @@ html.vt-swap::view-transition-new(root) {
   }
 }
 .dash-title {
-  font-size: 26px;
-  line-height: 32px;
-  font-weight: 600;
-  letter-spacing: var(--tracking-display);
+  font-family: var(--font-display);
+  font-size: 40px;
+  line-height: 44px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
 }
 .dash-sub {
   margin-top: 6px;
@@ -1178,12 +1355,29 @@ html.vt-swap::view-transition-new(root) {
 
 /* a choice of a few, as words: the pick in ink with a short line under it (tabs, filters) */
 .words {
+  position: relative;
   display: flex;
   min-width: 0;
   align-items: center;
   gap: 18px;
   overflow-x: auto;
   scrollbar-width: none;
+}
+/* tabs as words (WordTabs): one line under the pick, sliding to the next */
+.words-mark {
+  position: absolute;
+  left: 0;
+  bottom: 2px;
+  height: var(--option-mark-h);
+  border-radius: 2px;
+  background: var(--text-1);
+  pointer-events: none;
+  transition:
+    transform var(--dur-slide) var(--ease-drawer),
+    width var(--dur-slide) var(--ease-drawer);
+}
+.words:has(> .words-mark) .word::after {
+  display: none;
 }
 .words::-webkit-scrollbar {
   display: none;
@@ -1205,6 +1399,10 @@ html.vt-swap::view-transition-new(root) {
 .word[aria-selected="true"],
 .word[aria-checked="true"] {
   color: var(--text-1);
+}
+.word,
+.opt {
+  transition: color var(--dur-2) var(--ease-out);
 }
 .word[aria-selected="true"]::after,
 .word[aria-checked="true"]::after {
@@ -1535,12 +1733,12 @@ html.vt-swap::view-transition-new(root) {
   gap: 10px;
   padding: 9px 16px 9px 10px;
   border-radius: var(--radius-xl);
-  background: var(--bg-inverse);
-  color: var(--text-inverse);
+  background: var(--bg-raised);
+  color: var(--text-1);
   font-size: 13px;
   line-height: 18px;
   font-weight: 500;
-  box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.5);
+  box-shadow: var(--shadow-4);
 }
 .toast-icon {
   display: grid;
@@ -1647,6 +1845,10 @@ html.vt-swap::view-transition-new(root) {
   background: var(--text-1);
   transform-origin: 0 0;
   pointer-events: none;
+  /* it slides to the next pick: the one motion a choice has */
+  transition:
+    transform var(--dur-slide) var(--ease-drawer),
+    width var(--dur-slide) var(--ease-drawer);
 }
 .opts-sm .opt-mark {
   bottom: 2px;
@@ -1798,14 +2000,15 @@ html.vt-swap::view-transition-new(root) {
   padding: 0 14px;
   border-radius: var(--radius-md);
   background: var(--bg-inverse);
+  box-shadow: var(--primary-edge);
   color: var(--text-inverse);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 550;
   white-space: nowrap;
   transition: background-color var(--dur-1) ease;
 }
 .btn-bright:hover {
-  background: color-mix(in srgb, var(--bg-inverse) 86%, var(--bg-app));
+  background: var(--bg-inverse-hover);
 }
 .btn-bright kbd {
   font-family: var(--font-code);
@@ -1890,6 +2093,7 @@ html.vt-swap::view-transition-new(root) {
 }
 .fx-card {
   display: block;
+  width: 100%;
   min-width: 0;
   text-align: left;
 }
@@ -1980,7 +2184,7 @@ html.vt-swap::view-transition-new(root) {
   transition: background-color var(--dur-1) ease;
 }
 .play-btn:hover {
-  background: color-mix(in srgb, var(--bg-inverse) 86%, var(--bg-app));
+  background: var(--bg-inverse-hover);
 }
 .tl {
   position: relative;
@@ -2222,3 +2426,1164 @@ html.vt-swap::view-transition-new(root) {
     background: none;
   }
 }
+
+/* ======================================================================================================================
+   Round 41: focus. The app does one job — a launch video of your product — and shows only what that step needs.
+   - Home is the templates playing: every card its own looping video, no words under it. Pointing at one shows its
+     name and the hand; a click opens it big with what it is and the one button that uses it. The filter is down the
+     right.
+   - The editor's panels are named for what they add (Templates, Text, Media, Elements, Transitions); a picked title
+     gets a small bar of its own above it on the stage, and the timeline is one ruler with one playhead through every
+     track.
+   ====================================================================================================================== */
+
+/* ---- Home: one bar (the search on the left, the types as chips), then the templates under their headings ---- */
+.home {
+  /* the page's side room, and the height of a row of templates (a wide one is 16:9 at this height) */
+  --home-x: 40px;
+  --row-h: clamp(196px, 18.5vw, 300px);
+  margin: 0 auto;
+  width: 100%;
+  max-width: 1480px;
+  padding: 36px var(--home-x) 96px;
+}
+@media (max-width: 900px) {
+  .home {
+    --home-x: 20px;
+    padding: 24px var(--home-x) 72px;
+  }
+}
+.home-head-after {
+  margin-top: 36px;
+  padding-top: 32px;
+  border-top: 1px solid var(--border-1);
+}
+.tbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px calc(-1 * var(--home-x)) 0;
+  padding: 12px var(--home-x);
+  background: var(--bg-panel);
+}
+.tbar-gap {
+  flex: 1;
+}
+.tsearch {
+  width: min(100%, 340px);
+  flex-shrink: 1;
+}
+@media (max-width: 640px) {
+  .tbar {
+    flex-wrap: wrap;
+  }
+  .tsearch {
+    width: 100%;
+  }
+  .tbar-gap {
+    display: none;
+  }
+}
+/* a filter as a menu: its pick on a quiet fill and a caret (a pick other than "all" in ink) */
+.pick {
+  display: inline-flex;
+  height: 36px;
+  max-width: 220px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 14px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  white-space: nowrap;
+  transition:
+    color var(--dur-1) ease,
+    background-color var(--dur-1) ease;
+}
+.pick:hover,
+.pick:has(+ :popover-open),
+.pick.on {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+.pick svg {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+.pick-opt {
+  display: flex;
+  width: 100%;
+  height: 36px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  font-size: 13.5px;
+  color: var(--text-1);
+  text-align: left;
+  transition: background-color var(--dur-1) ease;
+}
+.pick-opt:hover,
+.pick-opt:focus-visible {
+  background: var(--bg-hover);
+}
+.pick-opt[aria-checked="true"] {
+  font-weight: 550;
+}
+.pick-n {
+  font-size: 12.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+/* a type of template: its heading, how many and its arrows, then its templates in a row that scrolls sideways; a
+   hairline between one row and the next */
+.trow {
+  margin-top: 24px;
+}
+.trow + .trow {
+  margin-top: 30px;
+  padding-top: 26px;
+  border-top: 1px solid var(--border-1);
+}
+.trow-head {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.trow-head h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: var(--tracking-tight);
+}
+.trow-head .n {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.trow-nav {
+  display: flex;
+  gap: 6px;
+}
+.trow-arrow {
+  display: grid;
+  height: 32px;
+  width: 32px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-1);
+  transition:
+    background-color var(--dur-1) ease,
+    opacity var(--dur-2) ease;
+}
+.trow-arrow:hover {
+  background: var(--bg-hover);
+}
+.trow-arrow:disabled {
+  cursor: default;
+  opacity: 0.35;
+  background: var(--bg-subtle);
+}
+/* the row runs out to the page's edges, its first card in line with the heading; each stop lands on a card's edge */
+.trow-track {
+  display: flex;
+  gap: 16px;
+  margin: -4px calc(-1 * var(--home-x));
+  padding: 4px var(--home-x);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--home-x);
+  scrollbar-width: none;
+}
+.trow-track::-webkit-scrollbar {
+  display: none;
+}
+.trow-track > li {
+  height: var(--row-h);
+  flex: none;
+  aspect-ratio: var(--ar, 16 / 9);
+  scroll-snap-align: start;
+}
+/* a template: its video in its own shape, the whole card. The pointer says it opens; its name shows while it's
+   pointed at */
+.tcard {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--card-radius);
+  background: var(--bg-subtle);
+  cursor: pointer;
+  isolation: isolate;
+}
+.tcard::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--border-1);
+  pointer-events: none;
+  transition: box-shadow var(--dur-1) ease;
+}
+.tcard:hover::after {
+  box-shadow: inset 0 0 0 1px var(--border-3);
+}
+.tcard:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.tcard-name {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 1;
+  padding: 32px 16px 14px;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.28) 55%, transparent);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-align: left;
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease-out);
+  pointer-events: none;
+}
+.tcard:hover .tcard-name,
+.tcard:focus-visible .tcard-name {
+  opacity: 1;
+}
+/* how far it has played, while it's pointed at: a hairline along its foot */
+.tcard-bar {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 1;
+  height: 2px;
+  background: rgb(255 255 255 / 0.18);
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease-out);
+  pointer-events: none;
+}
+.tcard-bar > span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: left;
+  transform: scaleX(var(--f, 0));
+  background: #fff;
+}
+.tcard:hover .tcard-bar {
+  opacity: 1;
+}
+.tcard > .clip,
+.tcard > span:first-child {
+  position: absolute;
+  inset: 0;
+}
+/* a video in a card: in its own shape it fills it; in a box of another shape a square or upright one stands on a
+   soft copy of itself */
+.clip {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0b0c;
+}
+.clip video,
+.clip-blur {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.clip-cover {
+  object-fit: cover;
+}
+.clip-contain {
+  object-fit: contain;
+}
+.clip-blur {
+  object-fit: cover;
+  transform: scale(1.25);
+  filter: blur(22px);
+  opacity: 0.55;
+}
+.tempty {
+  margin-top: 24px;
+  border-radius: var(--card-radius);
+  background: var(--bg-subtle);
+  padding: 48px 24px;
+  text-align: center;
+}
+/* your video, to pick up where you left it: the video itself, playing, beside its name and the button that opens it */
+.resume {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 32px;
+}
+.resume-shot {
+  position: relative;
+  width: min(calc(var(--row-h) * 1.12 * var(--ar)), 560px, 58vw);
+  aspect-ratio: var(--ar);
+  overflow: hidden;
+  border-radius: var(--card-radius);
+  background: #0b0b0c;
+  cursor: pointer;
+  isolation: isolate;
+}
+.resume-shot > span:first-child,
+.resume-shot iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.resume-shot iframe {
+  border: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 500ms var(--ease-out);
+}
+.resume-shot iframe[data-ready] {
+  opacity: 1;
+}
+.resume-shot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--border-1);
+  pointer-events: none;
+  transition: box-shadow var(--dur-1) ease;
+}
+.resume-shot:hover::after {
+  box-shadow: inset 0 0 0 1px var(--border-3);
+}
+/* it's a video: a small play and its length in the corner until it plays (pointed at) */
+.resume-play {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 3;
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 8px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.resume-shot:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.resume-kicker {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.resume-title {
+  margin-top: 6px;
+  font-family: var(--font-display);
+  font-size: 40px;
+  line-height: 44px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.resume-meta {
+  margin-top: 8px;
+  font-size: 13.5px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 720px) {
+  .resume {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .resume-shot {
+    width: 100%;
+    max-height: 70vh;
+  }
+}
+/* ---- a template opened big: the video with its controls, and beside it what it is and the button that uses it ---- */
+@layer components {
+  dialog.modal.preview {
+    width: min(1120px, calc(100vw - 32px));
+    max-height: min(720px, calc(100dvh - 32px));
+    overflow: hidden;
+  }
+}
+.pv {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  min-height: 0;
+}
+.pv-media {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  background: var(--bg-stage);
+}
+.pv-frame {
+  position: relative;
+  width: min(100%, calc((min(720px, 100dvh - 32px) - 96px) * var(--ar)));
+  margin: 0 auto;
+  aspect-ratio: var(--ar);
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+}
+.pv-frame > .clip,
+.pv-frame > span:first-child {
+  position: absolute;
+  inset: 0;
+}
+.pv-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 720px);
+  margin: 0 auto;
+}
+.pv-btn {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: var(--radius-md);
+  color: var(--text-2);
+  transition:
+    color var(--dur-1) ease,
+    background-color var(--dur-1) ease;
+}
+.pv-btn:hover {
+  color: var(--text-1);
+  background: var(--bg-hover);
+}
+.pv-track {
+  position: relative;
+  height: 4px;
+  min-width: 0;
+  flex: 1;
+  border-radius: 999px;
+  background: var(--border-2);
+  cursor: pointer;
+}
+.pv-track > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--text-1);
+}
+.pv-track:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+.pv-time {
+  width: 36px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.pv-side {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  padding: 22px 22px 20px;
+  background: var(--bg-raised);
+}
+.pv-title {
+  min-width: 0;
+  flex: 1;
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 34px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+.pv-facts {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-1);
+}
+.pv-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.pv-facts dt {
+  color: var(--text-3);
+}
+.pv-facts dd {
+  color: var(--text-1);
+}
+@media (max-width: 760px) {
+  .pv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- the editor's panels: rows to add things, title styles as cards, a drop tile, devices ---- */
+.add-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 8px;
+  border-radius: var(--radius-lg);
+  text-align: left;
+  transition: background-color var(--dur-1) ease;
+}
+.add-row:hover {
+  background: var(--bg-hover);
+}
+.add-glyph {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  color: var(--text-2);
+}
+.text-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+.text-card-shot {
+  position: relative;
+  display: grid;
+  aspect-ratio: 16 / 10;
+  place-items: center;
+  overflow: hidden;
+  padding: 10px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-stage);
+  color: var(--text-1);
+  text-align: center;
+}
+.text-card-shot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--border-1);
+  pointer-events: none;
+  transition: box-shadow var(--dur-1) ease;
+}
+.text-card:hover .text-card-shot::after {
+  box-shadow: inset 0 0 0 1px var(--border-3);
+}
+.text-card[aria-pressed="true"] .text-card-shot::after {
+  box-shadow: inset 0 0 0 1.5px var(--selection);
+}
+.text-card-name {
+  display: block;
+  margin-top: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 0 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.drop-tile {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 20px 12px;
+  border-radius: var(--radius-lg);
+  border: 1px dashed var(--border-3);
+  color: var(--text-2);
+  transition:
+    border-color var(--dur-1) ease,
+    background-color var(--dur-1) ease;
+}
+.drop-tile:hover {
+  border-color: var(--text-3);
+  background: var(--bg-hover);
+}
+.device-tile {
+  display: flex;
+  width: 100%;
+  height: 64px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 6px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  transition:
+    color var(--dur-1) ease,
+    background-color var(--dur-1) ease;
+}
+.device-tile span {
+  max-width: 100%;
+}
+.device-tile:hover {
+  color: var(--text-1);
+  background: var(--bg-hover);
+}
+
+/* ---- the bar over a picked title on the stage: raised, compact, its controls bare until they're on ---- */
+.textbar {
+  position: absolute;
+  z-index: 30;
+  display: none;
+  height: 40px;
+  align-items: center;
+  gap: 2px;
+  padding: 0 5px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-3);
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.tb-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  flex-shrink: 0;
+  background: var(--border-2);
+}
+.tb-btn {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: var(--radius-md);
+  transition:
+    color var(--dur-1) ease,
+    background-color var(--dur-1) ease;
+}
+.tb-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.tb-btn:hover {
+  color: var(--text-1);
+  background: var(--bg-hover);
+}
+.tb-btn[aria-pressed="true"] {
+  color: var(--text-1);
+  background: var(--bg-selected);
+}
+.tb-word {
+  width: 34px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+.tb-select {
+  height: 30px;
+  padding: 0 24px 0 9px;
+  border-radius: var(--radius-md);
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 6.5 8 9.5 11 6.5' fill='none' stroke='%238d8d95' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 5px center / 14px;
+  appearance: none;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-1);
+  cursor: pointer;
+}
+.tb-select:hover {
+  background-color: var(--bg-hover);
+}
+.tb-size input {
+  width: 52px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-1);
+  text-align: center;
+  outline: none;
+}
+.tb-size input:focus {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+.tb-swatch {
+  position: relative;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.tb-swatch:hover {
+  background: var(--bg-hover);
+}
+.tb-swatch > span {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.25), 0 0 0 1px rgb(0 0 0 / 0.3);
+}
+.tb-swatch input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.tb-select:focus-visible,
+.tb-btn:focus-visible,
+.tb-swatch:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* ---- the timeline: one ruler, one playhead through every track; labels stay put as it scrolls sideways ---- */
+.tl2 {
+  position: relative;
+  max-height: 236px;
+  overflow: auto;
+  padding: 0 8px 8px;
+  overscroll-behavior: contain;
+}
+.tl2-in {
+  position: relative;
+  min-width: 100%;
+}
+.tl2-row {
+  display: flex;
+  height: 30px;
+  align-items: stretch;
+}
+.tl2-row.sub {
+  height: 24px;
+}
+.tl2-label {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  width: var(--tl-head, 0px);
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 6px;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  background: var(--bg-panel);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.tl2-lane {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+}
+.tl2-win {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.tl2-row.on > .tl2-label {
+  background: var(--bg-selected);
+  color: var(--text-1);
+}
+.tl2-row.on > .tl2-lane {
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: color-mix(in srgb, var(--bg-selected) 45%, transparent);
+}
+.tl2-ruler {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 24px;
+  background: var(--bg-panel);
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.tl2-scenes {
+  height: 46px;
+  margin-bottom: 6px;
+}
+/* the playhead: a line through every track, a knob on the ruler */
+.tl2-head {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--selection);
+  pointer-events: none;
+}
+.tl2-head::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  width: 11px;
+  height: 14px;
+  transform: translateX(-50%);
+  border-radius: 3px 3px 6px 6px;
+  background: var(--selection);
+}
+/* the cut into a scene, on the seam between two clips */
+.tl-cut {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  box-shadow: 0 0 0 1px var(--border-2), 0 2px 6px rgb(0 0 0 / 0.35);
+  color: var(--text-2);
+  transition:
+    color var(--dur-1) ease,
+    background-color var(--dur-1) ease;
+}
+.tl-cut:hover {
+  color: var(--text-1);
+  background: var(--bg-hover);
+}
+/* + Scene, in the transport */
+.tl-add {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px 0 8px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  transition:
+    color var(--dur-1) ease,
+    background-color var(--dur-1) ease;
+}
+.tl-add:hover {
+  color: var(--text-1);
+  background: var(--bg-hover);
+}
+.tl-zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 4px;
+}
+.tl-zoom-range {
+  width: 84px;
+  height: 4px;
+  accent-color: var(--text-2);
+  cursor: pointer;
+}
+.tl-fit {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+  transition:
+    color var(--dur-1) ease,
+    background-color var(--dur-1) ease;
+}
+.tl-fit:hover:not(:disabled) {
+  color: var(--text-1);
+  background: var(--bg-hover);
+}
+.tl-fit:disabled {
+  opacity: 0.4;
+}
+/* a narrow timeline keeps the zoom's buttons and lets its slider go */
+.transport {
+  container-type: inline-size;
+}
+@container (max-width: 860px) {
+  .tl-zoom-range {
+    display: none;
+  }
+}
+
+/* ---- the Media panel: your pictures and videos, a search and the upload beside it ---- */
+.media-upload {
+  display: inline-flex;
+  height: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border-radius: var(--radius-md);
+  background: var(--bg-inverse);
+  color: var(--text-inverse);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: opacity var(--dur-1) ease;
+}
+.media-upload:hover {
+  opacity: 0.88;
+}
+.media-item {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--bg-stage);
+  cursor: pointer;
+}
+.media-item img,
+.media-item video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.media-item::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--border-1);
+  pointer-events: none;
+  transition: box-shadow var(--dur-1) ease;
+}
+.media-item:hover::after {
+  box-shadow: inset 0 0 0 1px var(--border-3);
+}
+.media-name {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 16px 8px 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.6), transparent);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: left;
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+.media-item:hover .media-name,
+.media-item:focus-visible .media-name {
+  opacity: 1;
+}
+.media-kind {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+}
+/* files dragged over the panel: it says it takes them */
+.media-over::after {
+  content: "";
+  position: absolute;
+  inset: 0 8px 8px;
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 0 0 2px var(--selection);
+  background: var(--selection-soft);
+  pointer-events: none;
+}
+
+/* ---- the inspector's last line: every setting, or only what's used most ---- */
+.insp-all {
+  display: flex;
+  height: 32px;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-3);
+  transition:
+    color var(--dur-1) ease,
+    background-color var(--dur-1) ease;
+}
+.insp-all:hover {
+  color: var(--text-1);
+  background: var(--bg-hover);
+}
+
+/* ---- Export: what it makes, the few choices that change the file, the one button ---- */
+.exp {
+  width: 340px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 72px);
+  overflow-y: auto;
+  padding: 12px 16px 14px;
+}
+.exp-sum {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.exp-rows {
+  margin-top: 12px;
+}
+.exp-row {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.exp-row label,
+.exp-row > span:first-child {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.exp-aside {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+/* a second group of rows (the sound) under a hairline */
+.exp-group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-1);
+}
+.exp-more {
+  margin-top: 6px;
+}
+.exp-more > summary {
+  display: flex;
+  height: 32px;
+  cursor: pointer;
+  list-style: none;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-3);
+  transition: color var(--dur-1) ease;
+}
+.exp-more > summary::-webkit-details-marker {
+  display: none;
+}
+.exp-more > summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+.exp-more[open] > summary::after {
+  margin-top: 3px;
+  transform: rotate(-135deg);
+}
+.exp-more > summary:hover {
+  color: var(--text-1);
+}
+.exp-note {
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--text-2);
+}
+.exp-go {
+  margin-top: 14px;
+  width: 100%;
+  height: 40px;
+  font-size: 13.5px;
+}
+.exp-file {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.exp-draft {
+  display: block;
+  width: 100%;
+  margin-top: 2px;
+  height: 30px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  transition: color var(--dur-1) ease;
+}
+.exp-draft:hover {
+  color: var(--text-1);
+}
+.exp-draft:disabled {
+  opacity: 0.45;
+}
+.exp-web {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-1);
+  font-size: 13px;
+  color: var(--text-2);
+  text-align: left;
+  transition: color var(--dur-1) ease;
+}
+.exp-web:hover {
+  color: var(--text-1);
+}
+

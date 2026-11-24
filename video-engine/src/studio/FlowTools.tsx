@@ -6,7 +6,7 @@
 //   The cut      the cut into the scene, the transition engine's pick or one set by hand: changed in the editor's
 //                Transitions drawer.
 import { useEffect, useRef, useState } from "react"
-import { ArrowCounterClockwise, ArrowsClockwise, CheckCircle, WarningCircle } from "@phosphor-icons/react"
+import { ArrowCounterClockwise, ArrowsClockwise, CheckCircle, WarningCircle } from "../icons"
 import type { Comp, ComponentLayer } from "./comp"
 import { compose } from "./compose"
 import { starts, type Flow } from "./flow"
@@ -130,7 +130,6 @@ export function FlowSceneTools({ cut, comp, setComp, previewScene, openCuts }: {
         <ArrowsClockwise size={15} aria-hidden />
         {take ? "Another take" : "Regenerate this scene"}
       </button>
-      <p className="mt-1.5 text-caption text-fg-3">A different take of its {kind} that still passes the gates.</p>
 
       {take && (
         <div className="mt-3">

@@ -8,12 +8,14 @@
 //   GET  /__studio/jobs/:id    -> { state, frame, total, error? }
 //   GET  /__studio/jobs/:id/file
 //   POST /__studio/media       (a dropped background image or video) -> { url }
+//   GET  /__studio/library     your media (pictures and videos you uploaded), newest first -> { id, url, name, type, aspect, at }[]
+//   POST /__studio/library?name=&aspect=   (the file) -> the same row; kept in .engine-data/media, so it lasts
 //   POST /__studio/posters     { only?: id[] } -> { made }  the library cards' stills, into public/thumbs
 import { spawn, spawnSync } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs"
 import type { IncomingMessage, ServerResponse } from "node:http"
-import { cpus, freemem, tmpdir } from "node:os"
+import { cpus, freemem, setPriority, tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Plugin, ViteDevServer } from "vite"
 import { addImport, readImport } from "./importer"
@@ -42,6 +44,8 @@ type Job = {
   thumbs?: { t: number; file: string }[]
   /** a strip's stills, in the order of its moments */
   strip?: string[]
+  /** a strip made stale by a newer one (the film was edited again): it stops at its next still, or never starts */
+  stale?: boolean
 }
 
 const DIR = join(tmpdir(), "anim-engine-studio")
@@ -110,6 +114,13 @@ export function sceneCuts(file: string, threshold = 0.3): { duration: number; cu
 /** A small DevTools-protocol client over Node's own WebSocket. */
 export async function devtools(chrome: string, profile: string) {
   const proc = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--hide-scrollbars", "--mute-audio", "--force-color-profile=srgb", "--no-first-run", "--no-default-browser-check", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] })
+  // the renders run behind whatever you're doing: a lower priority (its pages, started later, take it too), so the
+  // editor and the browser stay smooth while a strip or an export draws, and the render still has every idle core
+  try {
+    if (proc.pid) setPriority(proc.pid, 10)
+  } catch {
+    // not allowed here: it renders at the ordinary priority
+  }
   const browserUrl = await new Promise<string>((resolve, reject) => {
     let err = ""
     const t = setTimeout(() => reject(new Error("Chrome didn't start")), 20000)
@@ -238,12 +249,15 @@ async function render(job: Job, body: Body, origin: string, root?: string) {
   // a strip: one Chrome visits each moment and keeps a small still of it
   if (job.kind === "strip") {
     const times = (Array.isArray(body.times) ? body.times : []).filter((t) => Number.isFinite(t) && t >= 0).slice(0, 160)
+    // edited again since it was asked for: a newer strip is behind it in the queue, so this one never starts
+    if (job.stale) throw new Error("A newer strip replaced it.")
     const r = await renderer(chrome, origin, job, body)
     try {
       job.total = times.length
       job.state = "rendering"
       job.strip = []
       for (const [i, t] of times.entries()) {
+        if (job.stale) throw new Error("A newer strip replaced it.")
         await r.frame(t)
         const file = join(DIR, `${job.id}-${i}.jpg`)
         writeFileSync(file, await r.shot("jpeg"))
@@ -437,6 +451,12 @@ async function render(job: Job, body: Body, origin: string, root?: string) {
     disk past the first few. `finish` once every frame is in. */
 function encode(ff: string, file: string, fps: number, k: number, codec: string[], clear: boolean, base: number) {
   const encoder = spawn(ff, ["-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(fps * k), "-c:v", clear ? "png" : "mjpeg", "-i", "-", ...codec, "-r", String(fps), file], { stdio: ["pipe", "ignore", "pipe"] })
+  // (behind the editor, like the render Chromes)
+  try {
+    if (encoder.pid) setPriority(encoder.pid, 10)
+  } catch {
+    // the ordinary priority, then
+  }
   let ffErr = ""
   encoder.stderr!.on("data", (b: Buffer) => (ffErr += b.toString()))
   encoder.stdin!.on("error", () => {}) // an encoder that quit says why when it exits
@@ -646,6 +666,43 @@ export function studio(): Plugin {
     const [, , what, id, extra] = url.pathname.split("/")
     if (req.method === "POST" && !fromEngine(req)) return json(res, 403, { error: "Not from the engine" })
     try {
+      // your media: what you upload in the editor's Media panel (or drop on the stage), kept with its name and shape
+      const lib = join(server.config.root, ".engine-data", "media")
+      const row = (mid: string) => {
+        try {
+          const m = JSON.parse(readFileSync(join(lib, `${mid}.json`), "utf8")) as { name: string; type: string; aspect: number; at: string }
+          const ext = m.type.startsWith("video/") ? (m.type.split("/")[1] === "quicktime" ? "mov" : m.type.split("/")[1]) : m.type.split("/")[1]?.replace("jpeg", "jpg").replace("svg+xml", "svg")
+          return { id: mid, url: `/__studio/media/${mid}${ext ? `.${ext}` : ""}`, ...m }
+        } catch {
+          return null
+        }
+      }
+      if (what === "library" && req.method === "GET") {
+        if (!existsSync(lib)) return json(res, 200, [])
+        const rows = readdirSync(lib)
+          .filter((f) => f.endsWith(".json"))
+          .map((f) => row(f.slice(0, -5)))
+          .filter((r): r is NonNullable<typeof r> => !!r)
+          .sort((a, b) => b.at.localeCompare(a.at))
+        return json(res, 200, rows)
+      }
+      if (what === "library" && req.method === "POST") {
+        const type = req.headers["content-type"] ?? "application/octet-stream"
+        if (!/^(image|video)\//.test(type)) return json(res, 400, { error: "Only pictures and videos go in your media." })
+        const mid = randomUUID()
+        mkdirSync(lib, { recursive: true })
+        writeFileSync(join(lib, mid), await readBody(req))
+        const name = (url.searchParams.get("name") || "Untitled").slice(0, 120)
+        const aspect = Number(url.searchParams.get("aspect")) || 1
+        writeFileSync(join(lib, `${mid}.json`), JSON.stringify({ name, type, aspect, at: new Date().toISOString() }))
+        return json(res, 200, row(mid))
+      }
+      // a library file is addressed with its extension (so a video reads as one); the id is what's before it
+      const mediaId = what === "media" && id ? id.replace(/\.[a-z0-9]{2,5}$/i, "") : id
+      if (what === "media" && mediaId && !media.has(mediaId) && /^[0-9a-f-]{36}$/.test(mediaId) && existsSync(join(lib, `${mediaId}.json`))) {
+        const m = row(mediaId)
+        if (m) media.set(mediaId, { file: join(lib, mediaId), type: m.type })
+      }
       if (what === "media" && req.method === "POST") {
         const mid = randomUUID()
         const type = req.headers["content-type"] ?? "application/octet-stream"
@@ -657,9 +714,9 @@ export function studio(): Plugin {
         return json(res, 200, { url: `/__studio/media/${mid}` })
       }
       // a picture in a composition outlives the server: after a restart it's found on disk
-      if (what === "media" && id && !media.has(id) && /^[0-9a-f-]{36}$/.test(id) && existsSync(join(DIR, `media-${id}.type`)))
-        media.set(id, { file: join(DIR, `media-${id}`), type: readFileSync(join(DIR, `media-${id}.type`), "utf8") })
-      if (what === "media" && id && media.has(id)) return sendFile(req, res, media.get(id)!.file, media.get(id)!.type)
+      if (what === "media" && mediaId && !media.has(mediaId) && /^[0-9a-f-]{36}$/.test(mediaId) && existsSync(join(DIR, `media-${mediaId}.type`)))
+        media.set(mediaId, { file: join(DIR, `media-${mediaId}`), type: readFileSync(join(DIR, `media-${mediaId}.type`), "utf8") })
+      if (what === "media" && mediaId && media.has(mediaId)) return sendFile(req, res, media.get(mediaId)!.file, media.get(mediaId)!.type)
       // copy for a film, by Claude, when the dev server has a key (the key never reaches the page)
       if (what === "copy" && req.method === "POST") {
         const key = process.env.ANTHROPIC_API_KEY
@@ -723,8 +780,10 @@ export function studio(): Plugin {
         if (body.kind === "video") [body.width, body.height] = [Math.round(body.width / 2) * 2, Math.round(body.height / 2) * 2]
         const job: Job = { id: randomUUID(), kind: body.kind === "video" ? "video" : body.kind === "strip" ? "strip" : "png", state: "queued", frame: 0, total: 0 }
         jobs.set(job.id, job)
-        // a film edited makes a new strip each time: only the last few are kept
+        // a film edited makes a new strip each time: the ones still waiting or rendering are stale (they stop, so the
+        // renderer isn't kept busy drawing films that no longer exist), and only the last few are kept
         if (job.kind === "strip") {
+          for (const j of jobs.values()) if (j !== job && j.kind === "strip" && (j.state === "queued" || j.state === "rendering")) j.stale = true
           const strips = [...jobs.values()].filter((j) => j.kind === "strip")
           for (const old of strips.slice(0, Math.max(0, strips.length - 4))) {
             for (const f of old.strip ?? []) rmSync(f, { force: true })

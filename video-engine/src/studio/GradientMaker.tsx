@@ -4,7 +4,7 @@
 // along the foot; in the panel only a line opens it. Picking a world sets the background to it at once and turning a
 // knob re-makes it, so the stage shows every change. It's an ordinary paint stack after that, edited layer by layer.
 import { useMemo, useState } from "react"
-import { ArrowsClockwise, CaretUpDown, Gradient } from "@phosphor-icons/react"
+import { ArrowsClockwise, CaretUpDown, Gradient } from "../icons"
 import { SliderField, field } from "../controls"
 import { HARMONIES, hex, lch, type Harmony } from "../theme"
 import { Button, Select } from "../ui"

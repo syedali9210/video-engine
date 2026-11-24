@@ -6,7 +6,7 @@
 //     weakest first, its weakest film one click from an improvement in the inbox.
 //   - The gallery, re-read: every template scored the same way, the weakest first, with Fix by rules beside it.
 import { useEffect, useMemo, useState } from "react"
-import { ArrowsClockwise, Brain, Check, Play, Quotes, Sparkle, WarningCircle, Wrench } from "@phosphor-icons/react"
+import { ArrowsClockwise, Brain, Check, Play, Quotes, Sparkle, WarningCircle, Wrench } from "../icons"
 import type { Reference } from "../refs"
 import { Button, IconButton } from "../ui"
 import { analyze, generatorHealth } from "./concepts"

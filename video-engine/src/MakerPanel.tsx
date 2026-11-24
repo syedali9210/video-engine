@@ -3,7 +3,7 @@
 // a draft render to look at, a note in plain words to change it, the critic, the Studio, and your verdict.
 // It's the server's (server/maker.ts); this is its face.
 import { useEffect, useState } from "react"
-import { ArrowSquareOut, Check, MagicWand, Play, Sparkle, WarningCircle, X } from "@phosphor-icons/react"
+import { ArrowSquareOut, Check, MagicWand, Play, Sparkle, WarningCircle, X } from "./icons"
 import { field } from "./controls"
 import { Button, Segmented, Select } from "./ui"
 import { Glyph } from "./Thinking"

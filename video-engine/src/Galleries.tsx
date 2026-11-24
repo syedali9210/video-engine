@@ -2,7 +2,7 @@
 // line, then the thing you'd continue, then everything by category (one row of pills), each drawn as itself, big.
 // Picking one opens it full-screen in its editor.
 import { useMemo, useState, type ReactNode } from "react"
-import { Plus } from "@phosphor-icons/react"
+import { Plus } from "./icons"
 import { ANIMS, type Values } from "./registry"
 import { CATEGORIES } from "./refs"
 import { Page, PageSection, PageTitle, Pills } from "./shell"

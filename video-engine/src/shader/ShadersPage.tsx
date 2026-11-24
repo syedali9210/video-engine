@@ -3,7 +3,7 @@
 // open one to tune it live, render it (the engine's server: headless Chrome, ffmpeg), then download it or put it in
 // your film. The preview is the page the export renders, so what you tune is what you get.
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { ArrowLeft, DownloadSimple, FilmStrip, Pause, Play, Plus, Shuffle, Trash, UploadSimple } from "@phosphor-icons/react"
+import { ArrowLeft, DownloadSimple, FilmStrip, Pause, Play, Plus, Shuffle, Trash, UploadSimple } from "../icons"
 import { Back, Page, PageSection, PageTitle, Pills } from "../shell"
 import { Act, Card, Grid, Tag } from "../Galleries"
 import { Button, Segmented, Select, Switch, Tip, useMedia } from "../ui"

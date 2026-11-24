@@ -13,7 +13,7 @@ import {
   CaretUpDown,
   Check,
   type IconProps,
-} from "@phosphor-icons/react";
+} from "./icons";
 import { createPortal } from "react-dom";
 import type { Category } from "./registry";
 
@@ -142,26 +142,10 @@ export function Segmented<T extends string | number>({
   hideLabels?: keyof typeof HIDE_BELOW;
   tipSide?: "top" | "bottom";
 }) {
-  // the underline sits under the picked option, measured from the word it sits under
+  // the underline sits under the picked option, measured from the word it sits under, and slides to the next pick
   const box = useRef<HTMLDivElement>(null);
-  const [mark, setMark] = useState<{ x: number; w: number } | null>(null);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const place = () => {
-      const on = el.querySelector<HTMLElement>('[role="radio"][aria-checked="true"] .opt-word');
-      if (!on) return setMark(null);
-      const a = el.getBoundingClientRect();
-      const b = on.getBoundingClientRect();
-      setMark((p) => (p && p.x === b.left - a.left && p.w === b.width ? p : { x: b.left - a.left, w: b.width }));
-    };
-    place();
-    const ro = new ResizeObserver(place);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [value, options.length]);
+  const mark = useMark(box, '[role="radio"][aria-checked="true"] .opt-word', [value, options.length]);
   const markEl = useRef<HTMLSpanElement>(null);
-  useFlip(markEl, mark && { x: mark.x, w: mark.w });
   return (
     <div
       role="radiogroup"
@@ -211,10 +195,48 @@ export function Segmented<T extends string | number>({
   );
 }
 
-/* ---------- tabs ---------- */
-export function Tabs<T extends string>({ value, onChange, options, label, id }: { value: T; onChange: (v: T) => void; options: { value: T; label: string; badge?: ReactNode }[]; label: string; id: string }) {
+/** Where the picked one of a row of choices is (its x in the row, its width), for the one line under it: measured
+    again when the pick, the row's size or its scroll changes. The line slides there (engine.css: .opt-mark,
+    .words-mark): the one motion a choice has, and it says where you went. */
+export function useMark(box: { current: HTMLElement | null }, selector: string, deps: unknown[]) {
+  const [mark, setMark] = useState<{ x: number; w: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let raf = 0;
+    let tries = 0;
+    const place = () => {
+      const on = el.querySelector<HTMLElement>(selector);
+      if (!on) return setMark(null);
+      const a = el.getBoundingClientRect();
+      const b = on.getBoundingClientRect();
+      // (a panel still opening has no width yet: measure again next frame)
+      if (!b.width && tries++ < 30) {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(place);
+        return;
+      }
+      const x = Math.round((b.left - a.left + el.scrollLeft) * 10) / 10;
+      const w = Math.round(b.width * 10) / 10;
+      setMark((p) => (p && p.x === x && p.w === w ? p : { x, w }));
+    };
+    place();
+    const ro = new ResizeObserver(() => ((tries = 0), place()));
+    ro.observe(el);
+    for (const c of el.children) ro.observe(c);
+    return () => (ro.disconnect(), cancelAnimationFrame(raf));
+  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  return mark;
+}
+
+/** Tabs as words: the picked one in ink with one short line under it, which slides to the next pick. Arrow keys
+    move. A count can follow a word. */
+export function WordTabs<T extends string>({ value, onChange, options, label, className = "" }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; n?: number }[]; label: string; className?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const mark = useMark(box, '[role="tab"][aria-selected="true"]', [value, options.length]);
   return (
     <div
+      ref={box}
       role="tablist"
       aria-label={label}
       onKeyDown={(e) =>
@@ -226,8 +248,43 @@ export function Tabs<T extends string>({ value, onChange, options, label, id }: 
           "tab",
         )
       }
-      className="flex shrink-0 gap-5 px-4"
+      className={`words ${className}`}
     >
+      {mark && <span aria-hidden className="words-mark" style={{ transform: `translateX(${mark.x}px)`, width: mark.w }} />}
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button key={o.value} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} onClick={() => onChange(o.value)} className="word">
+            {o.label}
+            {o.n !== undefined && <span className="n">{o.n}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------- tabs ---------- */
+export function Tabs<T extends string>({ value, onChange, options, label, id }: { value: T; onChange: (v: T) => void; options: { value: T; label: string; badge?: ReactNode }[]; label: string; id: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const mark = useMark(box, '[role="tab"][aria-selected="true"]', [value, options.length]);
+  return (
+    <div
+      ref={box}
+      role="tablist"
+      aria-label={label}
+      onKeyDown={(e) =>
+        rove(
+          e,
+          options.map((o) => o.value),
+          value,
+          onChange,
+          "tab",
+        )
+      }
+      className="relative flex shrink-0 gap-5 px-4"
+    >
+      {mark && <span aria-hidden className="words-mark" style={{ transform: `translateX(${mark.x}px)`, width: mark.w, bottom: 4 }} />}
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -244,7 +301,6 @@ export function Tabs<T extends string>({ value, onChange, options, label, id }: 
           >
             {o.label}
             {o.badge}
-            <span aria-hidden className={`absolute inset-x-0 bottom-1 h-[2px] rounded-full transition-colors duration-150 ${on ? "bg-fg" : "bg-transparent"}`} />
           </button>
         );
       })}
@@ -364,16 +420,39 @@ export function Switch({ on, onChange, label, id, labelledBy, size = "md" }: { o
   );
 }
 
-/** The engine's mark: a dot moving along an ease-out arc, with two onion-skin ghosts of where it was. On a tile it's
-    the app icon; bare (the default) it's ink on whatever it sits on. */
+/** The mark's geometry (a 24 grid): a play, its corners softened, with two slits running in from its back edge —
+    motion going into a video. The same numbers draw the favicon and public/brand/*.svg. */
+export const MARK = {
+  play: "M6.6 4.3 L6.6 19.7 L20 12 Z",
+  slits: [
+    { y: 8.85, h: 1.3, w: 11.4 },
+    { y: 13.85, h: 1.3, w: 11.4 },
+  ],
+} as const;
+
+/** The engine's mark: a play with motion running into it. Bare (the default) it's ink on whatever it sits on; on a
+    tile it's the app icon: the brand's blue → violet → pink on near black. */
 export function Logo({ size = 24, tile }: { size?: number; tile?: boolean }) {
-  const ink = tile ? "var(--surface)" : "currentColor";
+  const id = useId().replace(/:/g, "");
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden className="shrink-0">
-      {tile && <rect width="24" height="24" rx="7" fill="var(--fg)" />}
-      <circle cx="5" cy="18" r="2.1" fill={ink} opacity=".3" />
-      <circle cx="9.8" cy="13.6" r="3" fill={ink} opacity=".58" />
-      <circle cx="16.4" cy="8.6" r="4.6" fill={ink} />
+      <defs>
+        <mask id={`m${id}`} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+          <path d={MARK.play} fill="#fff" stroke="#fff" strokeWidth="1.7" strokeLinejoin="round" transform={tile ? "translate(12 12) scale(.72) translate(-12 -12)" : undefined} />
+          {MARK.slits.map((s, i) => (
+            <rect key={i} x="-1" y={s.y} width={s.w + 1} height={s.h} rx={s.h / 2} fill="#000" transform={tile ? "translate(12 12) scale(.72) translate(-12 -12)" : undefined} />
+          ))}
+        </mask>
+        {tile && (
+          <linearGradient id={`g${id}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="var(--brand-1)" />
+            <stop offset=".55" stopColor="var(--brand-2)" />
+            <stop offset="1" stopColor="var(--brand-3)" />
+          </linearGradient>
+        )}
+      </defs>
+      {tile && <rect width="24" height="24" rx="6" fill="#151517" />}
+      <rect width="24" height="24" fill={tile ? `url(#g${id})` : "currentColor"} mask={`url(#m${id})`} />
     </svg>
   );
 }

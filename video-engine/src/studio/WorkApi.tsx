@@ -1,7 +1,7 @@
 // Lab → Settings → Work API: the AI the film work runs on (server/work.ts), on keys of its own. Gemini shows first;
 // the backups it moves on to, and the jobs with what they answered lately, fold away.
 import { useEffect, useState } from "react"
-import { CaretRight, Check, WarningCircle } from "@phosphor-icons/react"
+import { CaretRight, Check, WarningCircle } from "../icons"
 import { field } from "../controls"
 import { Button, Segmented, Select } from "../ui"
 

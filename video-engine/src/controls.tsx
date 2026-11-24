@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowCounterClockwise, CaretUpDown, SlidersHorizontal, X } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CaretUpDown, SlidersHorizontal, X } from "./icons";
 import { ANIMS, CATEGORIES, byId, type AnimMeta, type ParamSpec, type Value, type Values } from "./registry";
 import { bezier } from "./suggest";
 import { IconButton, Segmented, Switch, rove, Select } from "./ui";
@@ -674,7 +674,7 @@ export function ChipTabs<T extends string>({
               aria-controls={panel}
               tabIndex={on ? 0 : -1}
               onClick={() => onChange(it.id)}
-              className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-body font-medium ${on ? "bg-fg text-surface" : "text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)]"}`}
+              className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-body font-medium ${on ? "bg-inverse text-fg" : "text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)]"}`}
             >
               {it.label}
               {it.edited && (

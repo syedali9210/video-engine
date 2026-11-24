@@ -5,7 +5,7 @@
 // as the API returned it (thinking and all), so every turn carries on from the last. Kept for the session.
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import type Anthropic from "@anthropic-ai/sdk"
-import { ArrowUp, CaretDown, CaretUp, Check, Sparkle, WarningCircle } from "@phosphor-icons/react"
+import { ArrowUp, Check, Sparkle, AiChat, WarningCircle, X } from "../icons"
 import type { Comp } from "./comp"
 import { describeFilm, runTool } from "./chatRun"
 import type { Sel } from "./Stage"
@@ -16,7 +16,7 @@ type Status = { ready: boolean; model?: string }
 const kept: { messages: Anthropic.Beta.BetaMessageParam[]; lines: Line[]; open: boolean } = { messages: [], lines: [], open: false }
 const MOST_ROUNDS = 10
 
-export function ChatPanel({ comp, setComp, sel, setSel }: { comp: Comp; setComp: (fn: (c: Comp) => Comp) => void; sel: Sel; setSel: (s: Sel) => void }) {
+export function ChatPanel({ comp, setComp, sel, setSel, onClose }: { comp: Comp; setComp: (fn: (c: Comp) => Comp) => void; sel: Sel; setSel: (s: Sel) => void; /** back to the inspector */ onClose?: () => void }) {
   const [lines, setLinesState] = useState<Line[]>(kept.lines)
   const [open, setOpenState] = useState(kept.open)
   const [busy, setBusy] = useState(false)
@@ -117,23 +117,24 @@ export function ChatPanel({ comp, setComp, sel, setSel }: { comp: Comp; setComp:
   }
 
   return (
-    <section aria-label="Claude" className="ed-panel shrink-0">
-      <div className="flex h-10 shrink-0 items-center gap-2 pl-3.5 pr-1.5">
-        <Sparkle size={14} weight="fill" aria-hidden className="text-fg-2" />
+    <section aria-label="Claude" className="ed-panel min-h-0 flex-1">
+      <div className="flex h-12 shrink-0 items-center gap-2 pl-4 pr-2">
+        <AiChat size={15} aria-hidden className="text-fg-2" />
         <h2 className="mr-auto text-body font-semibold">Claude</h2>
         {lines.length > 0 && open && (
           <button type="button" onClick={restart} disabled={busy} className="rounded-md px-2 py-1 text-caption text-fg-3 transition-colors duration-100 hover:bg-hover hover:text-fg disabled:opacity-40">
             New chat
           </button>
         )}
-        {lines.length > 0 && (
-          <button type="button" aria-label={open ? "Fold the chat" : "Open the chat"} aria-expanded={open} onClick={() => setOpen(!open)} className="grid h-7 w-7 place-items-center rounded-md text-fg-3 transition-colors duration-100 hover:bg-hover hover:text-fg">
-            {open ? <CaretDown size={14} aria-hidden /> : <CaretUp size={14} aria-hidden />}
+        {onClose && (
+          <button type="button" aria-label="Close Claude" onClick={onClose} className="grid h-7 w-7 place-items-center rounded-md text-fg-3 transition-colors duration-100 hover:bg-hover hover:text-fg">
+            <X size={14} aria-hidden />
           </button>
         )}
       </div>
+      {lines.length === 0 && <p className="px-4 text-caption leading-[1.5] text-fg-3">Ask for a change in plain words: “make the title bigger”, “add a scene after this one”.</p>}
       {open && lines.length > 0 && (
-        <ol ref={list} aria-live="polite" className="scroll-thin max-h-[min(260px,34vh)] space-y-2 overflow-y-auto px-3.5 pb-2.5">
+        <ol ref={list} aria-live="polite" className="scroll-thin min-h-0 flex-1 space-y-2 overflow-y-auto px-3.5 pb-2.5">
           {lines.map((l, k) =>
             l.who === "you" ? (
               <li key={k} className="ml-6 rounded-lg bg-subtle px-2.5 py-1.5 text-body">
@@ -158,6 +159,7 @@ export function ChatPanel({ comp, setComp, sel, setSel }: { comp: Comp; setComp:
           {busy && <li className="shimmer text-caption">Claude is on it…</li>}
         </ol>
       )}
+      {!(open && lines.length > 0) && <span aria-hidden className="min-h-0 flex-1" />}
       {status && !status.ready ? (
         <form onSubmit={(e) => void connect(e)} className="px-3.5 pb-3.5">
           <p className="text-caption text-fg-3">Connect Claude to change the film by asking. The key stays on this machine.</p>

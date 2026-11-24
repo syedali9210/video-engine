@@ -2,7 +2,7 @@
 // (re-framed, not cropped). Every film is queued on the renderer as it's made (its lines written for its product with
 // a Work API key), and comes to download when it's done. The list outlasts a reload: the renderer carries on.
 import { useEffect, useState } from "react"
-import { DownloadSimple, WarningCircle } from "@phosphor-icons/react"
+import { DownloadSimple, WarningCircle } from "./icons"
 import { Button } from "./ui"
 import { Glyph } from "./Thinking"
 import type { Template } from "./studio/comp"

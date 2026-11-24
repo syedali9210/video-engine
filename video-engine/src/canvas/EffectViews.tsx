@@ -2,7 +2,7 @@
 // starting ones, with what the template lab's admin approved); and the fields that edit one: its pattern, what moves
 // under it, its colours, its light.
 import { useEffect, useRef, useState } from "react"
-import { ArrowsClockwise, ImageSquare, Plus, X } from "@phosphor-icons/react"
+import { ArrowsClockwise, ImageSquare, Plus, X } from "../icons"
 import { SliderField, field } from "../controls"
 import { Button, Segmented, Switch } from "../ui"
 import { Row } from "../studio/Studio"

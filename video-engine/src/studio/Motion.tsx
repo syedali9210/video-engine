@@ -2,8 +2,9 @@
 // rest (aligned to the frame, placed, turned, tilted back into the frame, faded, blurred, a selection frame). Animate:
 // its In (a preset, when, how long, on what curve), its Out, and its animation blocks — a property moving between two
 // values at a time, for a while, on a curve. The same blocks sit on the timeline's lanes, where they drag and stretch.
-import { useEffect, useState, type ReactNode } from "react"
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Plus, X } from "@phosphor-icons/react"
+import { useContext, useEffect, useState, type ReactNode } from "react"
+import { AllSettings } from "./allSettings"
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Plus, X } from "../icons"
 import { EASINGS, EaseEditor, SliderField, field } from "../controls"
 import { IconButton, MenuItem, Popover, Segmented, Switch, closePopover, Select } from "../ui"
 import { ENTERS, PROPS, TEXT_ENTERS, tween, type Box, type CursorLayer, type Enter, type MovingLayer, type Prop, type Scene, type ShapeLayer, type TextEnter, type TextLayer, type Tween } from "./comp"
@@ -15,7 +16,9 @@ import { PaintStack } from "./PaintEditor"
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
 const r2 = (x: number) => Math.round(x * 100) / 100
 
-export function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+export function Section({ title, aside, children, more = false }: { title: string; aside?: ReactNode; children: ReactNode; /** fine-tuning: only with "All settings" on */ more?: boolean }) {
+  const all = useContext(AllSettings)
+  if (more && !all) return null
   return (
     <section aria-label={title} className="insp-section px-4 pb-5 pt-3.5">
       <h3 className="flex min-h-6 items-center justify-between pb-2 text-[12.5px] font-semibold text-fg-2">
@@ -150,7 +153,7 @@ export function DesignSection({ l, set, size }: { l: MovingLayer; set: Setter<Mo
   const isCursor = l.kind === "cursor"
   return (
     <>
-      <Section title="Position">
+      <Section title="Position" more>
         <div role="group" aria-label="Align in the frame" className="mb-2 grid grid-cols-6 gap-1">
           {align.map(([label, run], i) => (
             <button key={label} type="button" title={label} aria-label={label} onClick={run} className="grid h-7 place-items-center rounded-md text-fg-2 shadow-[inset_0_0_0_1px_var(--line-strong)] hover:text-fg">
@@ -166,14 +169,14 @@ export function DesignSection({ l, set, size }: { l: MovingLayer; set: Setter<Mo
         </div>
       </Section>
       {!isCursor && (
-        <Section title="Tilt" aside="leans it back into the frame">
+        <Section title="Tilt" more>
           <div className="space-y-1.5">
             <SliderField id={`d-tx-${l.id}`} label="Tilt X" unit="°" min={-80} max={80} step={1} value={Math.round(l.tilt?.x ?? 0)} def={0} set={(v) => set({ tilt: v || l.tilt?.y ? { x: v, y: l.tilt?.y ?? 0 } : undefined })} />
             <SliderField id={`d-ty-${l.id}`} label="Tilt Y" unit="°" min={-80} max={80} step={1} value={Math.round(l.tilt?.y ?? 0)} def={0} set={(v) => set({ tilt: v || l.tilt?.x ? { x: l.tilt?.x ?? 0, y: v } : undefined })} />
           </div>
         </Section>
       )}
-      <Section title="Appearance">
+      <Section title="Appearance" more>
         <div className="space-y-1.5">
           <SliderField id={`d-o-${l.id}`} label="Opacity" unit="%" min={0} max={100} step={1} value={Math.round((l.opacity ?? 1) * 100)} def={100} set={(v) => set({ opacity: v >= 100 ? undefined : v / 100 })} />
           <SliderField id={`d-b-${l.id}`} label="Blur" unit="" min={0} max={6} step={0.05} value={r2(l.blur ?? 0)} def={0} set={(v) => set({ blur: v || undefined })} hint="In hundredths of the frame's width." />
@@ -248,7 +251,7 @@ export function AnimateSection({ l, set, scene, auto }: { l: MovingLayer; set: S
 
       {l.kind === "text" && l.enter === "custom" && <TitleAnimSection l={l} set={set as Setter<TextLayer>} />}
 
-      <Section title="Out">
+      <Section title="Out" more>
         <Segmented
           full
           size="sm"
@@ -267,6 +270,7 @@ export function AnimateSection({ l, set, scene, auto }: { l: MovingLayer; set: S
       </Section>
 
       <Section
+        more
         title="Animations"
         aside={
           <>

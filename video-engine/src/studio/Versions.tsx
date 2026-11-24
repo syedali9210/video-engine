@@ -1,7 +1,7 @@
 // The film's history, kept: undo survives a reload (the last 50 steps, in this browser's IndexedDB, for the composition
 // they belong to), and named versions are kept by the engine's server, to go back to whenever.
 import { useEffect, useState } from "react"
-import { ClockCounterClockwise, Trash } from "@phosphor-icons/react"
+import { ClockCounterClockwise, Trash } from "../icons"
 import { field } from "../controls"
 import { Button, IconButton, Popover } from "../ui"
 import type { Comp } from "./comp"

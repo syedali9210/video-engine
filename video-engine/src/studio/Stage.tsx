@@ -4,19 +4,22 @@
 // that's showing, scroll or pinch to zoom, double-click to reset. Inside a film, point at a part (a screen, the logo, a
 // line) and click it to edit it on the film: words are typed over themselves, a screen gets its chooser on it (or takes a
 // file dropped on it).
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react"
-import { ArrowArcLeft, ArrowArcRight, ArrowClockwise, ArrowCounterClockwise, ArrowDown, ArrowUp, CaretDown, ClipboardText, Copy, CopySimple, Scissors, Trash, CaretUp, Circle, Cursor as CursorIcon, DeviceMobile, FileCode, FilmSlate, Image as ImageIcon, Eye, EyeSlash, Minus, Pause, Play, Plus, Rows, SkipBack, SkipForward, Square, SquaresFour, TextT } from "@phosphor-icons/react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react"
+import { ArrowArcLeft, ArrowArcRight, ArrowsLeftRight, ArrowCounterClockwise, ArrowDown, ArrowUp, CaretDown, ClipboardText, Copy, CopySimple, Scissors, Trash, CaretUp, Circle, Cursor as CursorIcon, DeviceMobile, FileCode, FilmSlate, Image as ImageIcon, Eye, EyeSlash, Minus, Pause, Play, Plus, Rows, SkipBack, SkipForward, Square, SquaresFour, TextT } from "../icons"
 import { CODE, MEDIA, importCode, uploadMedia } from "../controls"
 import { ANIMS, CATEGORIES, byId, withDefaults, type Value } from "../registry"
 import { DEVICES, type DeviceId } from "../devices"
 import type { KitItem } from "../refs"
 import { IconButton, MenuItem, Popover, Tip, closePopover } from "../ui"
 
-import { VIEW, addDevice, at, devicesOf, starts, total, withValues, type Comp, type ComponentLayer, type FlatLayer, type Layer, type MovingLayer, type Scene } from "./comp"
+import { VIEW, addDevice, at, devicesOf, moving, sceneLabel, starts, total, withValues, type Comp, type ComponentLayer, type FlatLayer, type Layer, type MovingLayer, type Scene } from "./comp"
 import { LABEL, Lanes } from "./Lanes"
+import { TextBar } from "./TextBar"
 import { BG, type AddKind } from "./Layers"
 import { SIZES } from "./config"
 import { CompositionView, viewWith, type Drag, type Resolve, type ViewHandle } from "./view"
+import { direct } from "./director"
+import { follows } from "./paint"
 
 /** Transparent, shown the way image editors show it. */
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl "
@@ -34,6 +37,8 @@ function coarseToFine(n: number) {
 const CHECKER = "repeating-conic-gradient(#e4e4e8 0% 25%, #f6f6f8 0% 50%) 50% / 16px 16px"
 const fine = typeof matchMedia !== "undefined" && matchMedia("(hover: hover) and (pointer: fine)").matches
 const clampZoom = (z: number) => Math.min(3, Math.max(0.35, z))
+/** how far the timeline zooms in: a second this many times wider than the whole video in view */
+const MAX_ZOOM = 12
 const fmt = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`
 
 export type Sel = { scene: string; layer?: string }
@@ -79,6 +84,13 @@ const partName = (comp: Comp, p: Part) => {
   return p.keys.map((k) => a?.schema[k]?.label ?? k).join(" · ")
 }
 
+/** Two answers about what's under the pointer that outline the same thing (to a pixel). */
+const samePart = (a: Part | null, b: Part | null) => {
+  if (!a || !b) return a === b
+  const near = (x?: Rect, y?: Rect) => (!x || !y ? x === y : Math.abs(x.left - y.left) < 1 && Math.abs(x.top - y.top) < 1 && Math.abs(x.width - y.width) < 1 && Math.abs(x.height - y.height) < 1)
+  return a.layer === b.layer && a.keys.join() === b.keys.join() && a.bits[0]?.k === b.bits[0]?.k && near(a.box, b.box) && near(a.bits[0]?.box, b.bits[0]?.box)
+}
+
 export default function StudioStage({
   comp,
   setComp,
@@ -97,6 +109,7 @@ export default function StudioStage({
   onKit,
   ops,
   strip: makeStrip,
+  onCut,
 }: {
   comp: Comp
   setComp: (fn: (c: Comp) => Comp) => void
@@ -124,6 +137,8 @@ export default function StudioStage({
   ops?: Ops
   /** stills of the film at these moments (the timeline's thumbnails): their addresses, each told as it's ready */
   strip?: (c: Comp, times: number[], ready?: (urls: (string | undefined)[]) => void) => Promise<string[]>
+  /** the cut into a scene was pressed on the timeline: its transitions */
+  onCut?: (scene: string) => void
 }) {
   const PAD = compact ? 12 : 16
   // a strip under the frame for the add-toolbar, so it never sits on the film (on a compact stage too)
@@ -155,6 +170,12 @@ export default function StudioStage({
   // the stage's menu (right click), where it opened (px in the area)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [hover, setHover] = useState<Part | null>(null)
+  const hoverRef = useRef(hover)
+  hoverRef.current = hover
+  // the pointer's last place over the stage, looked at once a frame (a trackpad sends many moves a frame)
+  const hoverAt = useRef({ x: 0, y: 0 })
+  const hoverReq = useRef(0)
+  useEffect(() => () => cancelAnimationFrame(hoverReq.current), [])
   const asking = useRef<{ id: number; hover: boolean; scene: string; layer: string; win: Window; r: DOMRect; at: number; cx: number; cy: number; then?: (p: Part | null) => void } | null>(null)
   const askId = useRef(0)
   /** asks the film under the pointer what's there (its frame answers "picked": kit.tsx pickAt); `then` takes the answer
@@ -199,7 +220,8 @@ export default function StudioStage({
             }
           : null
       if (q.then) q.then(p)
-      else if (q.hover) setHover(p)
+      // the same part under the pointer as before: nothing to draw again (every answer used to redraw the editor)
+      else if (q.hover) setHover((old) => (samePart(old, p) ? old : p))
       else {
         setPart(p)
         setHover(null)
@@ -367,28 +389,16 @@ export default function StudioStage({
   // where the pointer is over the frame (fractions of it), for gradients and anything else that follows it
   const pointer = useRef<{ x: number; y: number } | null>(null)
   const lanesIndex = comp.scenes.findIndex((s) => s.id === sel.scene)
-  const live = useRef({ playing, len, comp, lanes: lanesIndex })
-  live.current = { playing, len, comp, lanes: lanesIndex }
-  const lanesHead = useRef<HTMLDivElement | null>(null)
-  const [lanesOpen, setLanesOpen] = useState(() => {
-    try {
-      return localStorage.getItem("anim-engine:lanes") !== "0"
-    } catch {
-      return true
-    }
-  })
-  useEffect(() => {
-    try {
-      localStorage.setItem("anim-engine:lanes", lanesOpen ? "1" : "0")
-    } catch {
-      /* private mode */
-    }
-  }, [lanesOpen])
+  // the scenes whose gradients follow the pointer: only they are drawn again as it moves (paused)
+  const followers = useMemo(() => direct(comp).map((l) => follows(l.paint)), [comp])
+  const live = useRef({ playing, len, comp, lanes: lanesIndex, followers })
+  live.current = { playing, len, comp, lanes: lanesIndex, followers }
   // smart guides while a layer is dragged: where it snapped, as fractions of the frame
   const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] })
   const head = useRef<HTMLDivElement>(null)
   const clock = useRef<HTMLSpanElement>(null)
   const outline = useRef<HTMLDivElement>(null)
+  const textBar = useRef<HTMLDivElement>(null)
   const selRef = useRef(sel)
   selRef.current = sel
   const req = useRef(0)
@@ -402,15 +412,8 @@ export default function StudioStage({
       if (on) time.current = ((performance.now() - t0.current) / 1000) % Math.max(0.1, L)
       const t = Math.min(time.current, Math.max(0, L - 0.001))
       const busy = view.current?.render(t, drag.current, pointer.current)
-      if (head.current) head.current.style.left = `${(t / Math.max(0.1, L)) * 100}%`
-      const lh = lanesHead.current
-      if (lh) {
-        const i = live.current.lanes
-        const sc = i >= 0 ? live.current.comp.scenes[i] : null
-        const f = sc ? (t - starts(live.current.comp)[i]) / Math.max(0.1, sc.duration) : -1
-        lh.style.display = f >= 0 && f <= 1 ? "block" : "none"
-        lh.style.left = `calc(${(LABEL * (1 - f)).toFixed(2)}px + ${(f * 100).toFixed(3)}%)`
-      }
+      // the playhead: one line through the ruler and every track, past the labels
+      if (head.current) head.current.style.left = `calc(var(--tl-head, 0px) + (100% - var(--tl-head, 0px)) * ${(t / Math.max(0.1, L)).toFixed(5)})`
       if (clock.current) clock.current.textContent = `${fmt(t)} / ${fmt(L)}`
       // its voiceover: each line plays while the playhead is in it
       const v = live.current.comp.voice
@@ -438,15 +441,35 @@ export default function StudioStage({
       }
       // the picked flat layer gets an outline and a corner to resize it by, wherever it has moved to
       const o = outline.current
-      if (o) {
+      if (o && on) o.style.display = "none"
+      else if (o) {
         const s = selRef.current
         const el = s.layer ? area.current?.querySelector<HTMLElement>(`[data-scene="${s.scene}"] [data-layer="${s.layer}"]`) : null
         const vis = el && el.closest<HTMLElement>("[data-scene]")?.style.visibility === "visible"
-        if (el && vis) {
+        const lay = s.layer ? live.current.comp.scenes.find((x) => x.id === s.scene)?.layers.find((x) => x.id === s.layer) : undefined
+        const whole = lay?.kind === "component" && lay.from !== undefined && lay.box.w >= 0.999 && Math.abs(lay.box.x - 0.5) < 0.002 && Math.abs(lay.box.y - 0.5) < 0.002
+        if (el && vis && !whole) {
           const r = el.getBoundingClientRect()
           const a = area.current!.getBoundingClientRect()
           Object.assign(o.style, { display: "block", left: `${r.left - a.left}px`, top: `${r.top - a.top}px`, width: `${r.width}px`, height: `${r.height}px` })
         } else o.style.display = "none"
+      }
+      // a picked title's bar: above it, or under it when there's no room, inside the stage
+      const tb = textBar.current
+      if (tb) {
+        const s = selRef.current
+        const el = s.layer ? area.current?.querySelector<HTMLElement>(`[data-scene="${s.scene}"] [data-layer="${s.layer}"]`) : null
+        const vis = el && el.closest<HTMLElement>("[data-scene]")?.style.visibility === "visible"
+        if (el && vis && !on) {
+          const r = el.getBoundingClientRect()
+          const a = area.current!.getBoundingClientRect()
+          const w = tb.offsetWidth || 380
+          const h = tb.offsetHeight || 40
+          const left = Math.max(8, Math.min(a.width - w - 8, r.left - a.left + r.width / 2 - w / 2))
+          const above = r.top - a.top - h - 12
+          const top = above >= 8 ? above : Math.min(a.height - h - 8, r.bottom - a.top + 12)
+          Object.assign(tb.style, { display: "flex", left: `${left}px`, top: `${top}px` })
+        } else tb.style.display = "none"
       }
       if (on || busy) draw()
     })
@@ -482,6 +505,19 @@ export default function StudioStage({
     const st = comp.scenes.slice(0, i).reduce((a, s) => a + s.duration, 0)
     seek(st + Math.min(1.8, comp.scenes[i].duration * 0.6))
   }, [sel.scene]) // eslint-disable-line react-hooks/exhaustive-deps
+  // picking a layer (one just added, too) shows it in: the playhead moves past its entrance if it's before it
+  useEffect(() => {
+    if (live.current.playing || !sel.layer) return
+    const i = comp.scenes.findIndex((s) => s.id === sel.scene)
+    const sc = comp.scenes[i]
+    const l = sc?.layers.find((x) => x.id === sel.layer)
+    if (!sc || !l || !moving(l)) return
+    const order = sc.layers.filter((y) => y.kind !== "device" && !y.hidden)
+    const inAt = l.entry?.at ?? 0.25 + 0.12 * Math.max(0, order.indexOf(l))
+    const settled = Math.min(sc.duration - 0.05, inAt + (l.entry?.dur ?? 0.9) + 0.5)
+    const st = starts(comp)[i]
+    if (time.current < st || time.current > st + sc.duration || time.current - st < settled) seek(st + settled)
+  }, [sel.layer]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- editing on the stage ---------- */
   const current = (): Scene | undefined => comp.scenes[at(comp, time.current).i]
@@ -578,8 +614,10 @@ export default function StudioStage({
       return
     }
     if (selRef.current.scene !== s.id || selRef.current.layer) setSel({ scene: s.id })
-    // no devices to turn, or Shift held: the drag pans the flat camera instead; Alt held, it tilts and rolls the device
-    const pan = e.shiftKey || !devicesOf(s).length
+    // nothing to turn (no devices): a drag on the frame does nothing, so the video's framing is never moved by accident
+    // (it's set in the scene's Flat camera, under All settings). A device turns; Shift pans; Alt tilts and rolls.
+    if (!devicesOf(s).length) return
+    const pan = e.shiftKey
     gesture.current = pan
       ? { kind: "pan", x: e.clientX, y: e.clientY, scene: s.id, end: atEnd(s) }
       : { kind: e.altKey ? "tilt" : "orbit", x: e.clientX, y: e.clientY, scene: s.id, end: atEnd(s) }
@@ -588,16 +626,23 @@ export default function StudioStage({
     if (e.pointerType === "mouse" || e.pointerType === "pen") {
       const r = e.currentTarget.getBoundingClientRect()
       pointer.current = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }
-      if (!live.current.playing) draw()
+      if (!live.current.playing && live.current.followers[at(live.current.comp, time.current).i]) draw()
     }
     if (!fingers.current.has(e.pointerId)) {
-      // pointing at a film, paused: the part a click would edit is outlined and named
-      const s = current()
-      if (!fine || live.current.playing || !s) return
-      const hit = document.elementsFromPoint(e.clientX, e.clientY).find((n): n is HTMLElement => n instanceof HTMLElement && !!n.dataset.layer && n.closest<HTMLElement>("[data-scene]")?.dataset.scene === s.id)
-      const l = hit ? s.layers.find((x) => x.id === hit.dataset.layer) : undefined
-      if (isFilm(l)) ask(s.id, l.id, e.clientX, e.clientY, true)
-      else if (hover) setHover(null)
+      // pointing at a film, paused: the part a click would edit is outlined and named (looked for once a frame)
+      if (!fine || live.current.playing || !current()) return
+      hoverAt.current = { x: e.clientX, y: e.clientY }
+      if (hoverReq.current) return
+      hoverReq.current = requestAnimationFrame(() => {
+        hoverReq.current = 0
+        const s = current()
+        if (!s || live.current.playing) return
+        const { x, y } = hoverAt.current
+        const hit = document.elementsFromPoint(x, y).find((n): n is HTMLElement => n instanceof HTMLElement && !!n.dataset.layer && n.closest<HTMLElement>("[data-scene]")?.dataset.scene === s.id)
+        const l = hit ? s.layers.find((x) => x.id === hit.dataset.layer) : undefined
+        if (isFilm(l)) ask(s.id, l.id, x, y, true)
+        else if (hoverRef.current) setHover(null)
+      })
       return
     }
     fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -705,6 +750,9 @@ export default function StudioStage({
   /** a layer's edit from the lanes */
   const updateLayer = (sid: string, lid: string, patch: Partial<MovingLayer>) => updateScene(sid, (s) => ({ ...s, layers: s.layers.map((l) => (l.id === lid ? ({ ...l, ...patch } as typeof l) : l)) }))
   const laneScene = comp.scenes[lanesIndex]
+  // the title that's picked, for its bar on the stage
+  const pickedLayer = laneScene?.layers.find((l) => l.id === sel.layer)
+  const selText = pickedLayer?.kind === "text" && !pickedLayer.hidden ? pickedLayer : null
 
   /* ---------- the timeline ---------- */
   const [tlOpen, setTlOpen] = useState(() => {
@@ -730,7 +778,8 @@ export default function StudioStage({
     let on = true
     const timer = setTimeout(() => {
       const L = total(comp)
-      const step = Math.min(2, Math.max(0.6, L / 36))
+      // about one still a second (at most 24): each is a render on the dev server, and a film is edited often
+      const step = Math.min(2.5, Math.max(1, L / 24))
       const n = Math.max(1, Math.floor(L / step))
       const times = Array.from({ length: n }, (_, k) => Math.min(L - 0.04, (k + 0.5) * step))
       // asked for coarse to fine (a still from every part of the film first, then the ones between), so the strip
@@ -747,7 +796,7 @@ export default function StudioStage({
         order.map((k) => times[k]),
         put,
       ).then(put, () => {})
-    }, 1200)
+    }, 2000)
     return () => {
       on = false
       clearTimeout(timer)
@@ -811,7 +860,39 @@ export default function StudioStage({
     setSel({ scene: comp.scenes[j].id })
   }
   const scrub = useRef<{ x: number; moved: boolean } | null>(null)
+  const rulerDrag = useRef(false)
   const track = useRef<HTMLDivElement>(null)
+  // zoom: the tracks widen and the timeline scrolls sideways; the playhead stays where it is on screen
+  const tlBox = useRef<HTMLDivElement>(null)
+  const [zoom, setZoom] = useState(1)
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
+  const zoomTo = (z: number) => {
+    const nz = Math.round(Math.min(MAX_ZOOM, Math.max(1, z)) * 1000) / 1000
+    const box = tlBox.current
+    const lane = track.current
+    if (box && lane) {
+      const w0 = lane.clientWidth / zoomRef.current
+      const f = time.current / Math.max(0.1, len)
+      const onScreen = f * lane.clientWidth - box.scrollLeft
+      requestAnimationFrame(() => (box.scrollLeft = Math.max(0, f * w0 * nz - onScreen)))
+    }
+    setZoom(nz)
+  }
+  const zoomToRef = useRef(zoomTo)
+  zoomToRef.current = zoomTo
+  // Ctrl or Cmd with the wheel over the timeline zooms it (not the page)
+  useEffect(() => {
+    const el = tlBox.current
+    if (!el) return
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      zoomToRef.current(zoomRef.current * Math.exp(-e.deltaY * 0.01))
+    }
+    el.addEventListener("wheel", wheel, { passive: false })
+    return () => el.removeEventListener("wheel", wheel)
+  }, [tlOpen])
   const tAt = (x: number) => {
     const r = track.current!.getBoundingClientRect()
     return Math.max(0, Math.min(len - 0.001, ((x - r.left) / r.width) * len))
@@ -872,7 +953,7 @@ export default function StudioStage({
         <div
           ref={shield}
           aria-hidden
-          title={fine && !hover ? "Click a part of a film to edit it · drag to turn · Alt-drag to tilt and roll · drag a layer to move it · scroll to zoom · double-click to reset" : undefined}
+          title={fine && !hover ? "Click a part of a film to edit it · drag to turn · Alt-drag to tilt and roll · drag a layer to move it · double-click to reset" : undefined}
           className={`absolute touch-none ${hover ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"}`}
           style={frameStyle}
           onPointerDown={(e) => begin(e, false)}
@@ -902,15 +983,6 @@ export default function StudioStage({
             pointer.current = null
             if (!live.current.playing) draw()
           }}
-          onWheel={(e) => {
-            const s = current()
-            if (!s) return
-            const k = Math.exp(-e.deltaY * 0.0012)
-            // no devices, or Shift/Alt: the wheel zooms the flat camera
-            const flat = e.shiftKey || e.altKey || !devicesOf(s).length
-            updateScene(s.id, (x) => commit(x, { yaw: 0, elev: 0, zoom: flat ? 1 : k, vz: flat ? k : 1, end: atEnd(x) }))
-            learned()
-          }}
           onDoubleClick={() => {
             const s = current()
             if (!s || selRef.current.layer) return
@@ -927,10 +999,9 @@ export default function StudioStage({
             onPointerDown={(e) => begin(e, true)}
           />
         </div>
+        {selText && !playing && !compact && <TextBar ref={textBar} l={selText} width={size.w} set={(patch) => updateLayer(sel.scene, selText.id, patch)} style={{ display: "none" }} />}
         {hover && !(part && part.keys.join() === hover.keys.join() && part.bits[0]?.k === hover.bits[0]?.k) && (
-          <div aria-hidden className="pointer-events-none absolute z-10 rounded-[4px] shadow-[0_0_0_1px_var(--sel)]" style={hover.keys.length ? hover.box : hover.bits[0]?.box}>
-            <span className="absolute -top-6 left-0 whitespace-nowrap rounded-md bg-sel px-1.5 py-0.5 text-micro font-medium text-white">{hover.keys.length ? partName(comp, hover) : hover.bits[0]?.name}</span>
-          </div>
+          <div aria-hidden title={hover.keys.length ? partName(comp, hover) : hover.bits[0]?.name} className="pointer-events-none absolute z-10 rounded-[4px] shadow-[0_0_0_1px_color-mix(in_srgb,var(--sel)_55%,transparent)]" style={hover.keys.length ? hover.box : hover.bits[0]?.box} />
         )}
         {part && (
           <div aria-hidden className="pointer-events-none absolute z-10 rounded-[4px] shadow-[0_0_0_2px_var(--sel)]" style={{ ...(part.bits[part.bit]?.box ?? part.box), transform: drift ? `translate(${drift.x}px, ${drift.y}px)` : undefined }} />
@@ -960,42 +1031,23 @@ export default function StudioStage({
             <div className="dock">
               {(
                 [
-                  ["text", "Title", TextT, "text"],
-                  ["rect", "Rectangle", Square, "shape"],
-                  ["ellipse", "Ellipse", Circle, "shape"],
-                  ["image", "Picture", ImageIcon, "image"],
-                  ["component", "Component", SquaresFour, "component"],
-                  ["cursor", "Cursor", CursorIcon, "cursor"],
+                  ["text", "Title", TextT],
+                  ["rect", "Rectangle", Square],
+                  ["ellipse", "Glow", Circle],
+                  ["image", "Picture or video", ImageIcon],
+                  ["cursor", "Cursor", CursorIcon],
                 ] as const
-              ).map(([kind, label, I, k]) => (
+              ).map(([kind, label, I]) => (
                 <IconButton key={kind} label={`Add a ${label.toLowerCase()}`} tipSide="top" onClick={() => onAdd(kind)}>
                   <I size={16} />
                 </IconButton>
               ))}
-              <IconButton label="Add a device" tipSide="top" popover="stage-add-device">
-                <DeviceMobile size={16} />
-              </IconButton>
-              <Popover id="stage-add-device" side="top" align="center" label="Add a device">
-                <div className="w-[220px] p-1.5">
-                  {DEVICES.map((d) => (
-                    <MenuItem
-                      key={d.id}
-                      onSelect={() => {
-                        onAdd("device", d.id)
-                        closePopover(document.getElementById("stage-add-device"))
-                      }}
-                    >
-                      {d.name}
-                    </MenuItem>
-                  ))}
-                </div>
-              </Popover>
             </div>
           </div>
         )}
         {hint && !hintGone && fw > 0 && comp.scenes.find((s) => s.id === sel.scene)?.layers.some((l) => l.kind === "device") && (
           <div className="pointer-events-none absolute inset-x-0 z-10 flex justify-center px-6" style={{ top: frameStyle.top + 12 }}>
-            <p className="fade-in rounded-full bg-overlay px-3 py-1.5 text-caption text-fg-2 shadow-md">{fine ? "Drag to turn it · Alt-drag to tilt and roll · scroll to zoom" : "Drag to turn it · pinch to zoom"}</p>
+            <p className="fade-in rounded-full bg-overlay px-3 py-1.5 text-caption text-fg-2 shadow-md">{fine ? "Drag to turn it · Alt-drag to tilt and roll" : "Drag to turn it · pinch to zoom"}</p>
           </div>
         )}
       </div>
@@ -1015,9 +1067,12 @@ export default function StudioStage({
                 <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-line-strong" />
               </>
             )}
-            <IconButton label="Add a scene" tipSide="top" onClick={onAddScene}>
-              <Plus size={16} />
-            </IconButton>
+            <Tip label="A new scene after this one" side="top">
+              <button type="button" onClick={onAddScene} aria-label="Add a scene" className={`tl-add ${compact ? "!px-2" : ""}`}>
+                <Plus size={13} weight="bold" aria-hidden />
+                {!compact && "Scene"}
+              </button>
+            </Tip>
           </div>
           <div className="flex items-center gap-1">
             <IconButton label="Previous scene" tipSide="top" disabled={lanesIndex <= 0} onClick={() => step(-1)}>
@@ -1034,10 +1089,21 @@ export default function StudioStage({
           </div>
           <div className="flex min-w-0 items-center justify-end gap-0.5">
             <span ref={clock} className="transport-time mr-2 hidden sm:block" />
-            {!compact && (
-              <IconButton label={lanesOpen ? "Hide the layers' lanes" : "Show the layers' lanes"} active={lanesOpen} tipSide="top" tipAlign="end" onClick={() => setLanesOpen(!lanesOpen)}>
-                <Rows size={16} />
-              </IconButton>
+            {!compact && tlOpen && (
+              <div className="tl-zoom">
+                <IconButton label="Zoom out" tipSide="top" disabled={zoom <= 1} onClick={() => zoomTo(zoom / 1.6)}>
+                  <Minus size={14} />
+                </IconButton>
+                <input type="range" min={0} max={1} step={0.01} value={Math.log(zoom) / Math.log(MAX_ZOOM)} onChange={(e) => zoomTo(Math.pow(MAX_ZOOM, Number(e.target.value)))} aria-label="Zoom the timeline" className="tl-zoom-range" />
+                <IconButton label="Zoom in" tipSide="top" disabled={zoom >= MAX_ZOOM} onClick={() => zoomTo(zoom * 1.6)}>
+                  <Plus size={14} />
+                </IconButton>
+                <Tip label="The whole video in view" side="top">
+                  <button type="button" onClick={() => zoomTo(1)} disabled={zoom === 1} className="tl-fit">
+                    Fit
+                  </button>
+                </Tip>
+              </div>
             )}
             <IconButton label={tlOpen ? "Hide the timeline" : "Show the timeline"} tipSide="top" tipAlign="end" onClick={() => setTlOpen(!tlOpen)}>
               {tlOpen ? <CaretDown size={16} /> : <CaretUp size={16} />}
@@ -1045,106 +1111,136 @@ export default function StudioStage({
           </div>
         </div>
         {tlOpen && (
-          <div className="tl" style={{ "--tl-head": compact ? "0px" : `${LABEL}px` } as CSSProperties}>
-            {/* the ruler: seconds across the film */}
-            <div aria-hidden className="tl-ruler">
-              {ticks.map((x) => (
-                <span key={x.t} className={`tl-tick ${x.major ? "" : "minor"}`} style={{ left: `${(x.t / Math.max(0.1, len)) * 100}%` }}>
-                  {x.major && <span>{x.label}</span>}
-                </span>
-              ))}
-            </div>
-            <div className="tl-track">
-              {!compact && (
-                <div className="tl-label">
-                  <FilmSlate size={13} aria-hidden />
-                  Scenes
+          <div ref={tlBox} className="tl2 scroll-thin" style={{ "--tl-head": compact ? "0px" : `${LABEL}px` } as CSSProperties}>
+            <div className="tl2-in" style={{ width: zoom === 1 ? "100%" : `calc(var(--tl-head) + (100% - var(--tl-head)) * ${zoom.toFixed(3)})` }}>
+              {/* the ruler: seconds across the video; a click or a drag puts the playhead there */}
+              <div className="tl2-row tl2-ruler">
+                {!compact && <div className="tl2-label" />}
+                <div
+                  className="tl2-lane cursor-pointer touch-none"
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture(e.pointerId)
+                    rulerDrag.current = true
+                    if (playing) setPlaying(false)
+                    seek(tAt(e.clientX))
+                  }}
+                  onPointerMove={(e) => rulerDrag.current && seek(tAt(e.clientX))}
+                  onPointerUp={() => (rulerDrag.current = false)}
+                  onPointerCancel={() => (rulerDrag.current = false)}
+                >
+                  {ticks.map((x) => (
+                    <span key={x.t} className={`tl-tick ${x.major ? "" : "minor"}`} style={{ left: `${(x.t / Math.max(0.1, len)) * 100}%` }}>
+                      {x.major && <span>{x.label}</span>}
+                    </span>
+                  ))}
                 </div>
-              )}
-              <div
-                ref={track}
-                role="group"
-                aria-label="Timeline"
-                className="tl-lane cursor-pointer touch-none select-none"
-                onPointerDown={(e) => {
-                  e.currentTarget.setPointerCapture(e.pointerId)
-                  scrub.current = { x: e.clientX, moved: false }
-                }}
-                onPointerLeave={hidePeek}
-                onPointerMove={(e) => {
-                  if (e.pointerType === "mouse" || scrub.current) showPeek(e.clientX)
-                  const sc = scrub.current
-                  if (!sc || (!sc.moved && Math.abs(e.clientX - sc.x) < 4)) return
-                  sc.moved = true
-                  if (playing) setPlaying(false)
-                  seek(tAt(e.clientX))
-                }}
-                onPointerUp={(e) => {
-                  if (e.pointerType !== "mouse") hidePeek()
-                  const sc = scrub.current
-                  scrub.current = null
-                  if (!sc || sc.moved) return
-                  // a click picks the scene under it and shows that moment
-                  const t = tAt(e.clientX)
-                  setSel({ scene: comp.scenes[at(comp, t).i].id })
-                  seek(t)
-                }}
-              >
-                {comp.scenes.map((sc, i) => {
-                  const on = sel.scene === sc.id
-                  const from = sceneStarts[i] / Math.max(0.1, len)
-                  const w = sc.duration / Math.max(0.1, len)
-                  return (
-                    <div key={sc.id} aria-current={on} className={`tl-clip ${stills ? "strip" : ""}`} style={{ left: `${from * 100}%`, width: `calc(${w * 100}% - 2px)` }} title={`${i + 1}. ${sc.name}`}>
-                      {stills && laneW > 0 && stills.urls.some(Boolean) && (
-                        <span aria-hidden className="tl-tiles">
-                          {Array.from({ length: Math.max(1, Math.ceil((w * laneW) / tileW)) }, (_, k) => {
-                            const px = w * laneW
-                            const t = sceneStarts[i] + Math.min(sc.duration - 0.01, ((k + 0.5) * tileW * sc.duration) / Math.max(1, px))
-                            const url = stillAt(t)
-                            return <span key={k} style={{ width: tileW, backgroundImage: url ? `url(${url})` : undefined }} />
-                          })}
-                        </span>
-                      )}
-                      <span className="name">
-                        <span className="tabular-nums text-fg-3">{i + 1}</span> {sc.name}
-                      </span>
-                      <span className="meta">
-                        {sc.duration.toFixed(1)}s{i > 0 && sc.transition !== "cut" ? ` · ${sc.transition}` : ""}
-                      </span>
-                    </div>
-                  )
-                })}
-                <div ref={head} aria-hidden className="tl-head" />
               </div>
-            </div>
-            <div ref={peek} aria-hidden className="tl-peek" style={{ width: Math.round(Math.min(220, 124 * Math.min(1.8, Math.max(0.56, sizeOf.w / sizeOf.h)))) }}>
-              <img alt="" />
-              <span />
+              <div className="tl2-row tl2-scenes">
+                {!compact && (
+                  <div className="tl2-label">
+                    <FilmSlate size={13} aria-hidden />
+                    Scenes
+                  </div>
+                )}
+                <div
+                  ref={track}
+                  role="group"
+                  aria-label="Timeline"
+                  className="tl2-lane cursor-pointer touch-none select-none"
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture(e.pointerId)
+                    scrub.current = { x: e.clientX, moved: false }
+                  }}
+                  onPointerLeave={hidePeek}
+                  onPointerMove={(e) => {
+                    if (e.pointerType === "mouse" || scrub.current) showPeek(e.clientX)
+                    const sc = scrub.current
+                    if (!sc || (!sc.moved && Math.abs(e.clientX - sc.x) < 4)) return
+                    sc.moved = true
+                    if (playing) setPlaying(false)
+                    seek(tAt(e.clientX))
+                  }}
+                  onPointerUp={(e) => {
+                    if (e.pointerType !== "mouse") hidePeek()
+                    const sc = scrub.current
+                    scrub.current = null
+                    if (!sc || sc.moved) return
+                    // a click picks the scene under it and shows that moment
+                    const t = tAt(e.clientX)
+                    setSel({ scene: comp.scenes[at(comp, t).i].id })
+                    seek(t)
+                  }}
+                >
+                  {comp.scenes.map((sc, i) => {
+                    const on = sel.scene === sc.id
+                    const from = sceneStarts[i] / Math.max(0.1, len)
+                    const w = sc.duration / Math.max(0.1, len)
+                    return (
+                      <div key={sc.id} aria-current={on} className={`tl-clip ${stills ? "strip" : ""}`} style={{ left: `${from * 100}%`, width: `calc(${w * 100}% - 2px)` }} title={`${i + 1}. ${sceneLabel(sc.name)}`}>
+                        {stills && laneW > 0 && stills.urls.some(Boolean) && (
+                          <span aria-hidden className="tl-tiles">
+                            {Array.from({ length: Math.max(1, Math.ceil((w * laneW) / tileW)) }, (_, k) => {
+                              const px = w * laneW
+                              const t = sceneStarts[i] + Math.min(sc.duration - 0.01, ((k + 0.5) * tileW * sc.duration) / Math.max(1, px))
+                              const url = stillAt(t)
+                              return <span key={k} style={{ width: tileW, backgroundImage: url ? `url(${url})` : undefined }} />
+                            })}
+                          </span>
+                        )}
+                        <span className="name">
+                          <span className="tabular-nums opacity-60">{i + 1}</span> {sceneLabel(sc.name)}
+                        </span>
+                        <span className="meta">{sc.duration.toFixed(1)} s</span>
+                      </div>
+                    )
+                  })}
+                  {/* the cut into each scene, on the seam: a click opens the transitions for it */}
+                  {onCut &&
+                    !compact &&
+                    comp.scenes.map((sc, i) =>
+                      i === 0 ? null : (
+                        <button
+                          key={`cut-${sc.id}`}
+                          type="button"
+                          aria-label={`The cut into scene ${i + 1}${sc.transition && sc.transition !== "cut" ? `: ${sc.transition}` : ""}`}
+                          title={`Into scene ${i + 1}${sc.transition && sc.transition !== "cut" ? `: ${sc.transition}` : ""}`}
+                          className="tl-cut"
+                          style={{ left: `${(sceneStarts[i] / Math.max(0.1, len)) * 100}%` }}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onPointerUp={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onCut(sc.id)
+                          }}
+                        >
+                          <ArrowsLeftRight size={9} weight="bold" aria-hidden />
+                        </button>
+                      ),
+                    )}
+                </div>
+              </div>
+              {!compact && laneScene && (
+                <Lanes
+                  scene={laneScene}
+                  start={starts(comp)[lanesIndex]}
+                  len={len}
+                  pps={laneW / Math.max(0.1, len)}
+                  sel={sel.scene === laneScene.id ? sel.layer : undefined}
+                  setSel={(layer) => setSel({ scene: laneScene.id, layer })}
+                  update={(lid, patch) => updateLayer(laneScene.id, lid, patch)}
+                  toggle={(lid) => updateScene(laneScene.id, (x) => ({ ...x, layers: x.layers.map((l) => (l.id === lid ? ({ ...l, hidden: !l.hidden } as typeof l) : l)) }))}
+                  bg={sel.layer === BG}
+                  onBackground={() => setSel({ scene: laneScene.id, layer: BG })}
+                />
+              )}
+              <div ref={head} aria-hidden className="tl2-head" />
             </div>
           </div>
         )}
-        {tlOpen && lanesOpen && !compact && laneScene && (
-          <Lanes
-            scene={laneScene}
-            start={starts(comp)[lanesIndex]}
-            sel={sel.scene === laneScene.id ? sel.layer : undefined}
-            setSel={(layer) => setSel({ scene: laneScene.id, layer })}
-            update={(lid, patch) => updateLayer(laneScene.id, lid, patch)}
-            seek={(t) => {
-              if (playing) setPlaying(false)
-              seek(t)
-            }}
-            headRef={(el) => {
-              lanesHead.current = el
-              draw()
-            }}
-            index={lanesIndex}
-            toggle={(lid) => updateScene(laneScene.id, (x) => ({ ...x, layers: x.layers.map((l) => (l.id === lid ? ({ ...l, hidden: !l.hidden } as typeof l) : l)) }))}
-            bg={sel.layer === BG}
-            onBackground={() => setSel({ scene: laneScene.id, layer: BG })}
-          />
-        )}
+        <div ref={peek} aria-hidden className="tl-peek" style={{ width: Math.round(Math.min(220, 124 * Math.min(1.8, Math.max(0.56, sizeOf.w / sizeOf.h)))) }}>
+          <img alt="" />
+          <span />
+        </div>
       </div>
     </div>
   )
@@ -1332,8 +1428,7 @@ function PartTools({ part, comp, setComp, setBit, area, dropped, refresh }: { pa
     clearTimeout(wait.current)
     wait.current = window.setTimeout(() => put(patch), 120)
   }
-  const scale = look.scale ?? 1
-  const W = 440 + screens.length * 140
+  const W = 300 + screens.length * 140
   const above = b.box.top - 52
   const top = above >= 8 ? above : Math.min(area.h - 52, b.box.top + b.box.height + 8)
   const btn = "grid h-8 min-w-8 place-items-center rounded-lg px-1.5 text-caption font-medium text-fg-2 hover:bg-surface-2 hover:text-fg disabled:opacity-40"
@@ -1381,16 +1476,6 @@ function PartTools({ part, comp, setComp, setBit, area, dropped, refresh }: { pa
       {swatch("Colour", look.color ?? b.color, (v) => soon({ color: v }))}
       {b.kind !== "text" && swatch("Fill", look.fill ?? b.fill, (v) => soon({ fill: v }))}
       <span className="mx-0.5 h-5 w-px bg-[var(--line)]" />
-      <button type="button" className={btn} title="Smaller" onClick={() => (put({ scale: Math.round(scale * 0.9 * 100) / 100 }), refresh())}>
-        <Minus size={14} aria-hidden />
-      </button>
-      <span className="w-10 text-center text-caption tabular-nums text-fg-2">{Math.round(scale * 100)}%</span>
-      <button type="button" className={btn} title="Bigger" onClick={() => (put({ scale: Math.round(scale * 1.1 * 100) / 100 }), refresh())}>
-        <Plus size={14} aria-hidden />
-      </button>
-      <button type="button" className={btn} title="Turn it" onClick={() => (put({ rotate: ((look.rotate ?? 0) + 15) % 360 }), refresh())}>
-        <ArrowClockwise size={15} aria-hidden />
-      </button>
       <button type="button" className={btn} title={look.hide ? "Show it" : "Hide it"} onClick={() => put({ hide: !look.hide })}>
         {look.hide ? <Eye size={15} aria-hidden /> : <EyeSlash size={15} aria-hidden />}
       </button>

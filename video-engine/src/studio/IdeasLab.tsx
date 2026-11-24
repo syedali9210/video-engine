@@ -5,7 +5,7 @@
 // template, an invented one, cut by cut.
 import { Glyph } from "../Thinking"
 import { useEffect, useMemo, useState } from "react"
-import { ArrowsClockwise, BookmarkSimple, Check, Info, Lightbulb, Play, Sparkle, Tray, WarningCircle, Wrench } from "@phosphor-icons/react"
+import { ArrowsClockwise, BookmarkSimple, Check, Info, Lightbulb, Play, Sparkle, Tray, WarningCircle, Wrench } from "../icons"
 import { field } from "../controls"
 import { CATEGORIES, categoryName, type Reference } from "../refs"
 import { CategoryChips } from "../shell"
