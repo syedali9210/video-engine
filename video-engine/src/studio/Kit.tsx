@@ -94,13 +94,13 @@ export function playPieces(box: HTMLElement, a: TextAnim, t: number) {
 }
 
 /** A title animation playing on a word or two, over and over while it's on screen. */
-export function AnimSample({ anim, text = "Launch day", className = "", style }: { anim: TextAnim; text?: string; className?: string; style?: React.CSSProperties }) {
+export function AnimSample({ anim, text = "Launch day", className = "", style, still }: { anim: TextAnim; text?: string; className?: string; style?: React.CSSProperties; /** held at rest (a node on the canvas that isn't pointed at) */ still?: boolean }) {
   const box = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     const el = box.current
     if (!el) return
     // still, at rest, for anyone who asked for less motion
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return playPieces(el, anim, 99)
+    if (still || matchMedia("(prefers-reduced-motion: reduce)").matches) return playPieces(el, anim, 99)
     let raf = 0
     let t0 = performance.now()
     const loop = (now: number) => {
@@ -123,7 +123,7 @@ export function AnimSample({ anim, text = "Launch day", className = "", style }:
       io.disconnect()
       cancelAnimationFrame(raf)
     }
-  }, [anim, text])
+  }, [anim, text, still])
   return (
     <span ref={box} className={className} style={{ whiteSpace: "pre-wrap", ...style }}>
       {pieces(text, anim)}

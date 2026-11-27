@@ -19,3 +19,6 @@ video/public/audio
 
 # motiscope analyses of reference videos (frames of other people's films)
 .motiscope/
+
+# the desktop app made by npm run app:bundle (scripts/app-bundle.mjs)
+release

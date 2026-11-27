@@ -7,7 +7,7 @@ next scene, which is everything the generator exists to prevent.
 
 ## The pipeline
 
-1. **Start the engine:** `npm run dev` (port 5180).
+1. **Start the engine:** `npm run dev` (port 5180), or the desktop app, `npm run app` (its server from port 5190).
 2. **Capture the product as itself.** Never draw a stand-in.
    - A screen, for a `tour` or `app` scene:
      `npm run shoot -- screen <url> .engine-data/films/media/<name>.png [--hide "<a person's name>"] [--click "<button>"]`

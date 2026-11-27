@@ -27,15 +27,18 @@ export function flowOf(cut: ComponentLayer): { f: Flow; j: number } | null {
   }
 }
 
-/** every Studio scene of the film re-cut to a new flow: each one's length, where it plays from, the flow itself */
+/** every Studio scene of the film re-cut to a new flow: each one's length, where it plays from, the flow itself. A
+    video combined from several generated films (the canvas's Combine) marks each film's plan with its `part`: only the
+    scenes of the film being changed are re-cut. */
 export function recut(c: Comp, next: Flow): Comp {
   const at = starts(next)
+  const part = (next as Flow & { part?: string }).part
   return {
     ...c,
     scenes: c.scenes.map((sc) => {
       const L = sc.layers.find((l): l is ComponentLayer => l.kind === "component" && l.anim === "film-flow" && l.from !== undefined)
       const o = L && flowOf(L)
-      if (!L || !o) return sc
+      if (!L || !o || (o.f as Flow & { part?: string }).part !== part) return sc
       return { ...sc, duration: next.scenes[o.j].dur, layers: sc.layers.map((l) => (l === L ? { ...L, from: at[o.j], values: { ...(L.values as object), spec: JSON.stringify(next) } } : l)) }
     }),
   }

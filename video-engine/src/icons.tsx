@@ -142,6 +142,27 @@ import {
   ViewIcon,
   ViewOffSlashIcon,
   Wrench01Icon,
+  AiMagicIcon,
+  ApertureIcon,
+  ArrowExpandDiagonal01Icon,
+  ArrowMoveUpRightIcon,
+  BlurIcon,
+  CellsIcon,
+  ContrastIcon,
+  FocusIcon,
+  ImageAdd01Icon,
+  Link01Icon,
+  Logout01Icon,
+  PrismIcon,
+  RainbowIcon,
+  RepeatIcon,
+  StrokeCenterIcon,
+  Sun01Icon,
+  Sun02Icon,
+  TextColorIcon,
+  TextIcon,
+  TransparencyIcon,
+  Video01Icon,
 } from "@hugeicons/core-free-icons"
 
 export type IconWeight = "thin" | "light" | "regular" | "bold" | "fill" | "duotone"
@@ -301,3 +322,27 @@ export const Layout = icon("Layout", Layout01Icon)
 export const Robot = icon("Robot", Robot01Icon)
 export const AiChat = icon("AiChat", AiChat02Icon)
 export const CornerDownLeft = icon("CornerDownLeft", CornerDownLeftIcon)
+
+// the canvas's effects and its dock (src/board): one glyph per effect, the way an effects menu shows them
+export const AiMagic = icon("AiMagic", AiMagicIcon)
+export const Aperture = icon("Aperture", ApertureIcon)
+export const Blur = icon("Blur", BlurIcon)
+export const Brightness = icon("Brightness", Sun01Icon)
+export const Contrast = icon("Contrast", ContrastIcon)
+export const Drift = icon("Drift", ArrowMoveUpRightIcon)
+export const Exit = icon("Exit", Logout01Icon)
+export const Focus = icon("Focus", FocusIcon)
+export const Glow = icon("Glow", Sun02Icon)
+export const ImageAdd = icon("ImageAdd", ImageAdd01Icon)
+export const Layers = icon("Layers", Layers01Icon)
+export const Link = icon("Link", Link01Icon)
+export const Noise = icon("Noise", CellsIcon)
+export const Outline = icon("Outline", StrokeCenterIcon)
+export const Prism = icon("Prism", PrismIcon)
+export const Rainbow = icon("Rainbow", RainbowIcon)
+export const Repeat = icon("Repeat", RepeatIcon)
+export const ScaleUp = icon("ScaleUp", ArrowExpandDiagonal01Icon)
+export const TextColor = icon("TextColor", TextColorIcon)
+export const TextPlain = icon("TextPlain", TextIcon)
+export const Transparency = icon("Transparency", TransparencyIcon)
+export const VideoAdd = icon("VideoAdd", Video01Icon)

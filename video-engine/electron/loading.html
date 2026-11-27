@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:" />
+    <title>Video Engine</title>
+    <!-- the desktop app's first screen, while the engine's server starts (electron/main.mjs); or what went wrong -->
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f6f6f7;
+        --ink: #17171a;
+        --dim: #6a6a72;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d0d0e;
+          --ink: #f1f1f2;
+          --dim: #8d8d95;
+        }
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
+        -webkit-app-region: drag;
+        user-select: none;
+      }
+      main {
+        display: grid;
+        height: 100%;
+        place-content: center;
+        justify-items: center;
+        gap: 14px;
+        text-align: center;
+      }
+      svg {
+        width: 56px;
+        height: 56px;
+      }
+      .run {
+        animation: run 1.4s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+        transform-origin: 12px 12px;
+      }
+      @keyframes run {
+        0% {
+          opacity: 0.35;
+          transform: translateX(-1.5px);
+        }
+        50% {
+          opacity: 1;
+          transform: none;
+        }
+        100% {
+          opacity: 0.35;
+          transform: translateX(-1.5px);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .run {
+          animation: none;
+        }
+      }
+      h1 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      p {
+        max-width: 360px;
+        margin: 0;
+        color: var(--dim);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#3d6bff" />
+            <stop offset=".55" stop-color="#8b5cf6" />
+            <stop offset="1" stop-color="#ff6fae" />
+          </linearGradient>
+          <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+            <g transform="translate(12 12) scale(.72) translate(-12 -12)">
+              <path d="M6.6 4.3 L6.6 19.7 L20 12 Z" fill="#fff" stroke="#fff" stroke-width="1.7" stroke-linejoin="round" />
+              <rect x="-1" y="8.85" width="12.4" height="1.3" rx=".65" fill="#000" />
+              <rect x="-1" y="13.85" width="12.4" height="1.3" rx=".65" fill="#000" />
+            </g>
+          </mask>
+        </defs>
+        <rect width="24" height="24" rx="6" fill="#151517" />
+        <g class="run"><rect width="24" height="24" fill="url(#g)" mask="url(#m)" /></g>
+      </svg>
+      <h1 id="t">Starting the engine</h1>
+      <p id="s">Its server is warming up: the renderer, your media, your canvas.</p>
+    </main>
+    <script>
+      const problem = new URLSearchParams(location.hash.slice(1)).get("problem")
+      if (problem) {
+        document.getElementById("t").textContent = "The engine didn't start"
+        document.getElementById("s").textContent = problem
+        document.querySelector(".run").style.animation = "none"
+      }
+    </script>
+  </body>
+</html>

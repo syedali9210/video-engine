@@ -76,12 +76,45 @@ these at the foot of `tokens.css`; new code uses the semantic names.
 
 ## 3. Layout
 
-- **Pages** (Home, Brand kit): the sidebar on the ground, the page on one rounded panel beside it (`.app-frame`,
-  `.app-sheet`). The Lab is the engine's workshop: on the dev server only, at `/?lab`, never in the nav.
-- **Sidebar** (`Sidebar`): most important first. The mark and the name (home), Search (⌘K) and fold beside it; **New
-  video**, the page's one bright button (From a template · Let the Artist direct · Blank video); the places (Home,
-  Brand kit; the one you're in on a soft fill); Settings at its foot (theme, tips, shortcuts). Ctrl \ folds it to
-  glyphs (each names itself on hover).
+- **The bar** (`TitleBar.tsx`, `.titlebar`): one bar across the window on the ground, 46 px. In the desktop app it is
+  the window's title bar (it drags the window; on a Mac it starts after the three window buttons, 84 px in, and moves
+  back to the edge in full screen). Left: the mark (home; five quick clicks, a party), then the places as tabs, the way
+  a browser keeps what's open: **Home**, **Canvas** (with how many videos are on it), **the open video** (its name: the
+  timeline editor on it), **Brand kit**; then **+**, the ways to start a video (From a template · Let the Artist direct ·
+  Blank video). Middle: the open place's own tools (the canvas's: pick or hand, zoom). Right: what you do with what's
+  open (the editor's shape, History, ⋯ More, Claude, **Export**; the canvas's **Export**), a hairline, Search (⌘K) and
+  Settings (theme, tips, shortcuts). In the desktop app ⌘1–⌘4 switch places and ⌘N starts a video; the hints show
+  there only (in a browser those keys belong to the browser).
+- **Pages** (Home, Brand kit, the Lab at `/?lab`): one rounded sheet under the bar with the ground's 8 px around it
+  (`.app-page`).
+- **The canvas** (`src/board`, `board.css`): every video on one infinite board. Three panels on the ground like the
+  editor's: the **library** (Videos: Blank video, Let the Artist direct, every template playing · Effects: by kind, a
+  search and the kind as a menu, each effect playing as itself · Media: your files), the **board** on the stage tone
+  with a dot grid that moves with it, and the **settings** of what's picked. Two fingers or the wheel move around,
+  a pinch (or ⌘ and the wheel) zooms where you point, Space or the hand (H) drags; ⇧1 fits everything, ⇧2 what's picked.
+  - A **frame** is a video in its own shape, its name, length and shape over it in the chrome's own size at any zoom
+    (the name alone when far out). It's its poster until you point at it for a moment: then it plays in the web player,
+    one at a time (its ▶ keeps it playing). Picked, a blue ring. Double-click (or Enter, or **Edit on the timeline**)
+    opens it in the video editor; picking one makes it the video Export makes.
+  - Beside a frame, while it's pointed at, picked or wired, its **strip**: *Whole video*, then every title in the order
+    it plays (a title of its own, or a generated film's words, marked with a sparkle), each with a socket on the
+    strip's outer edge and a dot in the colour of each effect wired into it.
+  - An **effect** is a **node**: a hairline of its kind's colour along its top, its name and kind, its preview (still
+    until pointed at or picked), what it's set to and how many it's wired into; its input is the dot on its left. Drag
+    from that dot onto a title's socket (or the other way) to wire it; drop an effect from the library onto a title
+    (that title), onto a video (every title it fits) or onto the board (a node on its own); click one in the library
+    to put it on the picked video. One node can drive many titles in many videos: change it and they all change.
+    A title takes one of each kind (a new one replaces the old); pulling a wire, or deleting its node, puts the title
+    back the way it was.
+  - **Kinds** (each its own colour): Text in (blue: the kit's title animations), Text style (violet: the Text panel's
+    styles), Motion (green: drifts, a push, settling, focus), Text out (amber), Generated words (pink: a generated
+    film's own ways in, so its gates still decide the rest), Look (cyan: a grade and finish over the whole video).
+  - **Wires** are curves in their effect's colour, 2 px at any zoom; a picked wire is thicker. Delete removes what's
+    picked (a frame, a node, a wire); ⌘D (or ⌥-drag) makes another video from one, wired into the same nodes; ⌘J
+    **combines** the picked videos into one, left to right, in the first one's shape (each part re-framed, never
+    boxed), with a dissolve where one meets the next. ⌘Z steps back on the canvas; the editor keeps its own steps.
+  - The board is kept on the engine's server (`server/board.ts`, `.engine-data/board`), so the browser and the desktop
+    app open the same one.
 - **Home** (`Home.tsx`): your video first (once there is one): **Continue editing**, the video itself playing in the
   web player in its own shape (`play.html`, the export's renderer, over its poster until it's ready), its name in the
   serif, its scenes, length and shape, and **Open the editor**. A hairline, then **Templates** and one line. One bar
@@ -97,8 +130,8 @@ these at the foot of `tokens.css`; new code uses the semantic names.
   **Go to** (your video, Home, Brand kit), **Templates** (each with its own still) and **Preferences** (theme, shortcuts,
   tips); typing finds templates by name and kind, actions, places and your own work. A glyph on a quiet tile or the
   template's still, its name, a word on what it is; the row you're on on a soft fill.
-- **The video editor** (Studio): a bar on the ground (`.editor-bar.two`): Home and the video's name as tabs (left);
-  its shape (a word that opens a menu; another shape **re-frames** the video: a generated film lays itself out for it
+- **The video editor** (Studio, the open video's tab): in the app's bar, on the right: its shape (a word that opens
+  a menu; another shape **re-frames** the video: a generated film lays itself out for it
   edge to edge, template shots slide to their action, never a box inside the frame), History, **⋯ More** (check,
   voice and captions, match a video's timing, focus, theme, shortcuts), **Claude** (a chat with a sparkle) and
   **Export** (⌘E), the primary. **Export** (`StudioExport`): Video or Image as tabs, the shape and size in one line,
@@ -163,6 +196,12 @@ Check every change at 390, 768, 1024, 1280, 1440 and 1920, in both themes.
 | Menu / popover | `ui.tsx` `Popover`, `MenuItem` | Raised, shadow 3, fades in. `side="right"` opens beside a sidebar trigger. |
 | Dialog | `ui.tsx` `Dialog` | Raised, shadow 4, a dim behind, fades in. |
 | Toast | `.toast` | Raised (shadow 4), ink, a glyph, bottom centre, 2.6 s. |
+| Bar tab | `.ed-tab` in `TitleBar` | A place: its glyph and name (a count after Canvas); where you are on the panel tone. |
+| Frame | `.bd-frame` (`board/BoardView.tsx`) | A video on the canvas in its own shape: its poster, playing while pointed at; its label above in chrome size at any zoom; picked, a 2 px blue ring. |
+| Strip | `.bd-strip`, `.bd-row`, `.bd-sock` | Beside a frame: Whole video, then its titles; a socket on the outer edge, a dot per wired effect in its kind's colour. Lit where a dragged effect fits, dimmed where it doesn't. |
+| Node | `.bd-node` | An effect: a hairline of its kind's colour on top, name and kind, its preview (still unless pointed at or picked), its settings in a few words; its input on the left. |
+| Wire | `.bd-wire` | A curve in its effect's colour from a socket to a node's input, 2 px at any zoom. |
+| Effect card | `.cv-fx` | In the library: the effect playing as itself on a quiet tile, a dot of its kind's colour, its name. |
 | Tooltip | `.tip` | Raised like a menu (shadow 3), 12 px words in ink: never a black chip on paper or a white one on the dark. |
 
 ## 5. States

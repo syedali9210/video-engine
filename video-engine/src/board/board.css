@@ -1,0 +1,1177 @@
+/* =====================================================================================================================
+   The canvas (src/board): an infinite board of your videos, their effects as nodes, wires between them.
+   Same rules as everywhere: regions are tones, one blue means picked, a colour means a kind of effect, nothing on a
+   control moves. On the board, labels, rings and wires keep their size on screen at any zoom (divided by --z).
+   ===================================================================================================================== */
+
+/* ---- the canvas's three panels ---- */
+.cv-lib {
+  width: 300px;
+}
+.cv-insp {
+  width: var(--inspector-w);
+}
+@media (max-width: 1279.98px) {
+  .cv-lib {
+    width: 264px;
+  }
+  .cv-insp {
+    width: 272px;
+  }
+}
+.cv-stage {
+  background-color: var(--bg-stage);
+}
+
+/* ---- the board ---- */
+.bd-host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+  outline: none;
+  /* a dot every so often, moving with the board */
+  background-image: radial-gradient(circle at center, var(--border-2) 1px, transparent 1.4px);
+  background-size: var(--grid, 24px) var(--grid, 24px);
+  background-position: var(--gx, 0) var(--gy, 0);
+}
+.bd-hand {
+  cursor: grab;
+}
+.bd-panning,
+.bd-panning * {
+  cursor: grabbing !important;
+}
+.bd-wiring,
+.bd-wiring * {
+  cursor: crosshair !important;
+}
+.bd-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+  --z: 1;
+}
+
+/* a video */
+.bd-frame {
+  position: absolute;
+  cursor: default;
+}
+.bd-shot {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0b0b0c;
+  box-shadow:
+    0 0 0 calc(1px / var(--z)) var(--border-2),
+    0 22px 48px -26px rgb(0 0 0 / 0.55);
+  isolation: isolate;
+}
+.bd-shot > span:first-child,
+.bd-shot iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.bd-shot iframe {
+  border: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 450ms var(--ease-out);
+}
+.bd-shot iframe[data-ready] {
+  opacity: 1;
+}
+.bd-frame[aria-selected="true"] .bd-shot {
+  box-shadow:
+    0 0 0 calc(2px / var(--z)) var(--selection),
+    0 22px 48px -26px rgb(0 0 0 / 0.55);
+}
+.bd-label {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: calc(8px / var(--z));
+  margin-bottom: calc(7px / var(--z));
+  font-size: calc(12px / var(--z));
+  line-height: 1.3;
+  white-space: nowrap;
+  color: var(--text-3);
+  pointer-events: none;
+}
+.bd-label-n {
+  min-width: 2.5em;
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 550;
+  color: var(--text-2);
+}
+.bd-frame[aria-selected="true"] .bd-label-n {
+  color: var(--selection-text);
+}
+.bd-label-m {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.bd-label-on {
+  flex-shrink: 0;
+}
+/* far out, a video's label is its name alone */
+.bd-world[data-far] .bd-label-m,
+.bd-world[data-far] .bd-label-on {
+  display: none;
+}
+.bd-label-on {
+  padding: 0 calc(6px / var(--z));
+  border-radius: 999px;
+  background: var(--selection-soft);
+  color: var(--selection-text);
+  font-size: calc(11px / var(--z));
+  font-weight: 550;
+}
+.bd-play {
+  position: absolute;
+  right: calc(10px / var(--z));
+  bottom: calc(10px / var(--z));
+  z-index: 3;
+  display: grid;
+  width: calc(28px / var(--z));
+  height: calc(28px / var(--z));
+  place-items: center;
+  border-radius: 999px;
+  background: rgb(10 10 12 / 0.6);
+  color: #fff;
+  opacity: 0;
+  backdrop-filter: blur(8px);
+  transition:
+    opacity var(--dur-1) ease,
+    background-color var(--dur-1) ease;
+}
+.bd-play svg {
+  width: calc(12px / var(--z));
+  height: calc(12px / var(--z));
+}
+.bd-frame:hover .bd-play,
+.bd-frame[aria-selected="true"] .bd-play,
+.bd-play[data-on],
+.bd-play:focus-visible {
+  opacity: 1;
+}
+.bd-play:hover {
+  background: rgb(10 10 12 / 0.8);
+}
+
+/* beside a video: the whole video, then every title, each a socket on the strip's outer edge */
+.bd-strip {
+  position: absolute;
+  border-radius: 10px;
+  background: var(--bg-panel);
+  box-shadow:
+    0 0 0 calc(1px / var(--z)) var(--border-1),
+    0 12px 32px -18px rgb(0 0 0 / 0.5);
+  font-size: 12px;
+}
+.bd-row {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  padding: 0 24px 0 10px;
+  color: var(--text-2);
+  transition:
+    background-color var(--dur-1) ease,
+    opacity var(--dur-1) ease;
+}
+.bd-row:hover {
+  background: var(--bg-hover);
+}
+.bd-row:first-child {
+  margin-bottom: 0;
+  font-weight: 550;
+  color: var(--text-1);
+}
+.bd-row-g {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  color: var(--text-3);
+}
+.bd-row-t {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd-row-s {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.bd-row-dots {
+  display: flex;
+  flex-shrink: 0;
+  gap: 3px;
+}
+.bd-row-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+}
+.bd-sock {
+  position: absolute;
+  right: -6px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  border-radius: 999px;
+  background: var(--bg-panel);
+  box-shadow: inset 0 0 0 2px var(--k, var(--border-3));
+  cursor: crosshair;
+}
+.bd-row:hover .bd-sock {
+  box-shadow: inset 0 0 0 2px var(--k, var(--text-3));
+}
+.bd-row[data-ok="true"] {
+  background: var(--selection-soft);
+  color: var(--text-1);
+}
+.bd-row[data-ok="true"] .bd-sock {
+  background: var(--selection);
+  box-shadow: 0 0 0 3px var(--selection-soft);
+}
+.bd-row[data-ok="false"] {
+  opacity: 0.35;
+}
+.bd-row[data-drop] {
+  background: color-mix(in srgb, var(--selection) 26%, transparent);
+}
+
+/* an effect */
+.bd-node {
+  position: absolute;
+  border-radius: 12px;
+  background: var(--bg-panel);
+  box-shadow:
+    0 0 0 calc(1px / var(--z)) var(--border-1),
+    0 14px 36px -18px rgb(0 0 0 / 0.55);
+  font-size: 12.5px;
+}
+.bd-node::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  border-radius: 12px 12px 0 0;
+  background: var(--k);
+  opacity: 0.85;
+}
+.bd-node[aria-selected="true"] {
+  box-shadow:
+    0 0 0 calc(2px / var(--z)) var(--selection),
+    0 14px 36px -18px rgb(0 0 0 / 0.55);
+}
+.bd-node-head {
+  display: flex;
+  height: 36px;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 12px 0 14px;
+}
+.bd-node-head i {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--k);
+}
+.bd-node-n {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.bd-node-c {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.bd-node-shot {
+  display: grid;
+  height: 62px;
+  margin: 0 10px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  color: var(--text-1);
+}
+/* a node's preview holds still (settled, as it ends up) until it's pointed at or picked */
+.bd-node:not([data-hot]) .bd-node-shot * {
+  animation: none !important;
+}
+.bd-node-foot {
+  display: flex;
+  height: 30px;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+.bd-node-w {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.bd-node-in {
+  position: absolute;
+  left: -7px;
+  top: 19px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--k);
+  box-shadow: 0 0 0 3px var(--bg-panel);
+  cursor: crosshair;
+}
+.bd-node-in:hover,
+.bd-node-in[data-target] {
+  box-shadow:
+    0 0 0 3px var(--bg-panel),
+    0 0 0 6px color-mix(in srgb, var(--k) 35%, transparent);
+}
+
+/* wires */
+.bd-wires {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.bd-wire {
+  fill: none;
+  stroke-width: 2px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.9;
+}
+.bd-wire[data-sel] {
+  stroke-width: 3.5px;
+  opacity: 1;
+}
+.bd-wire-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.bd-wire-temp {
+  stroke: var(--selection);
+  stroke-dasharray: 6 5;
+}
+
+/* picking by a box, a file on its way in, an empty board */
+.bd-marquee {
+  position: absolute;
+  border: 1px solid var(--selection);
+  background: var(--selection-soft);
+  pointer-events: none;
+}
+.bd-files {
+  position: absolute;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1.5px var(--selection);
+  background: color-mix(in srgb, var(--selection) 8%, transparent);
+  pointer-events: none;
+}
+.bd-files span {
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-3);
+  font-size: 13px;
+  color: var(--text-1);
+}
+.bd-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  text-align: center;
+  pointer-events: none;
+}
+.bd-empty-t {
+  font-family: var(--font-display);
+  font-size: 34px;
+  line-height: 1.1;
+  color: var(--text-1);
+}
+.bd-empty-s {
+  max-width: 340px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+/* ---- the library ---- */
+.cv-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 18px 2px 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.cv-group:first-child {
+  padding-top: 6px;
+}
+.cv-group-n {
+  font-weight: 500;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.cv-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 999px;
+}
+.cv-fx {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  cursor: grab;
+}
+.cv-fx:active {
+  cursor: grabbing;
+}
+.cv-fx-shot {
+  position: relative;
+  display: grid;
+  aspect-ratio: 16 / 10;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+  color: var(--text-1);
+  box-shadow: inset 0 0 0 1px var(--border-1);
+  transition: box-shadow var(--dur-1) ease;
+}
+.cv-fx-shot::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--k);
+}
+.cv-fx:hover .cv-fx-shot {
+  box-shadow: inset 0 0 0 1px var(--border-3);
+}
+.cv-fx-name {
+  display: block;
+  padding: 6px 2px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+/* ---- the settings ---- */
+.cv-open {
+  display: flex;
+  width: 100%;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text-1);
+  transition: background-color var(--dur-1) ease;
+}
+.cv-open:hover {
+  background: var(--bg-hover);
+}
+.cv-open kbd,
+.cv-act kbd {
+  margin-left: auto;
+  font-family: var(--font-code);
+  font-size: 11px;
+  color: var(--text-3);
+}
+.cv-open kbd {
+  margin-left: 4px;
+}
+.cv-act {
+  display: flex;
+  width: 100%;
+  height: 32px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 8px;
+  margin: 0 -8px;
+  width: calc(100% + 16px);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  color: var(--text-2);
+  transition:
+    background-color var(--dur-1) ease,
+    color var(--dur-1) ease;
+}
+.cv-act:hover {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+.cv-act svg {
+  color: var(--text-3);
+}
+.cv-list-row {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 8px;
+  border-radius: var(--radius-md);
+  text-align: left;
+  font-size: 13px;
+  color: var(--text-1);
+  transition: background-color var(--dur-1) ease;
+}
+button.cv-list-row:hover,
+li.cv-list-row:hover {
+  background: var(--bg-hover);
+}
+.cv-list-m {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.cv-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12.5px;
+}
+.cv-keys div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cv-keys dt {
+  color: var(--text-2);
+}
+.cv-keys dd {
+  color: var(--text-3);
+  text-align: right;
+}
+.cv-words {
+  display: block;
+  width: 100%;
+  resize: none;
+  padding: 6px 9px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.cv-chip {
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 2px 0 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--k) 14%, transparent);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-1);
+}
+.cv-chip i {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--k);
+}
+.cv-chip button {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--text-3);
+}
+.cv-chip button:hover {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+.cv-order {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.cv-order li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+}
+.cv-order-i {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.cv-node-shot {
+  display: grid;
+  height: 104px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+  box-shadow: inset 0 3px 0 var(--k);
+  color: var(--text-1);
+}
+/* a choice of a few, as words: the pick in ink with a short line under it */
+.cv-words-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+.cv-opt {
+  position: relative;
+  height: 28px;
+  font-size: 13px;
+  color: var(--text-3);
+  transition: color var(--dur-1) ease;
+}
+.cv-opt:hover {
+  color: var(--text-1);
+}
+.cv-opt[aria-checked="true"] {
+  color: var(--text-1);
+  font-weight: 550;
+}
+.cv-opt[aria-checked="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  height: var(--option-mark-h);
+  border-radius: 2px;
+  background: var(--text-1);
+}
+
+/* ---- the canvas's tools, in the app's bar ---- */
+.cv-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.cv-tool {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: var(--radius-md);
+  color: var(--text-3);
+  transition:
+    background-color var(--dur-1) ease,
+    color var(--dur-1) ease;
+}
+.cv-tool:hover {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+.cv-tool[aria-checked="true"] {
+  background: var(--bg-selected);
+  color: var(--text-1);
+}
+.cv-zoom {
+  display: inline-flex;
+  height: 30px;
+  min-width: 64px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.cv-zoom:hover,
+.cv-zoom[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+
+/* ---- effects, shown as themselves ---- */
+.fxp-word {
+  display: inline-block;
+  max-width: 92%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  color: var(--text-1);
+}
+.fxp-motion {
+  animation: fxp-motion 2.6s var(--ease-in-out) infinite alternate;
+}
+@keyframes fxp-motion {
+  from {
+    transform: translate(var(--fx-from, 0), var(--fx-from-y, 0));
+  }
+  to {
+    transform: translate(var(--fx-to, 0), var(--fx-to-y, 0));
+  }
+}
+.fxp-m-scale {
+  animation-name: fxp-scale;
+}
+@keyframes fxp-scale {
+  from {
+    transform: scale(var(--fx-from, 1));
+  }
+  to {
+    transform: scale(var(--fx-to, 1));
+  }
+}
+.fxp-m-blur {
+  animation-name: fxp-blur;
+}
+@keyframes fxp-blur {
+  from {
+    filter: blur(var(--fx-from, 0));
+  }
+  to {
+    filter: blur(var(--fx-to, 0));
+  }
+}
+.fxp-out {
+  animation: fxp-out-fade calc(var(--fx-dur, 0.5s) + 1.6s) var(--ease-out) infinite;
+}
+.fxp-out-rise {
+  animation-name: fxp-out-rise;
+}
+.fxp-out-scale {
+  animation-name: fxp-out-scale;
+}
+.fxp-out-blur {
+  animation-name: fxp-out-blur;
+}
+@keyframes fxp-out-fade {
+  0%,
+  55% {
+    opacity: 1;
+  }
+  85%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes fxp-out-rise {
+  0%,
+  55% {
+    opacity: 1;
+    transform: none;
+  }
+  85%,
+  100% {
+    opacity: 0;
+    transform: translateY(-40%);
+  }
+}
+@keyframes fxp-out-scale {
+  0%,
+  55% {
+    opacity: 1;
+    transform: none;
+  }
+  85%,
+  100% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes fxp-out-blur {
+  0%,
+  55% {
+    opacity: 1;
+    filter: none;
+  }
+  85%,
+  100% {
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+/* a generated film's ways in */
+.fxp-v {
+  animation-duration: 2.4s;
+  animation-iteration-count: infinite;
+  animation-timing-function: var(--ease-out);
+}
+.fxp-v-pullback {
+  animation-name: fxp-pullback;
+}
+@keyframes fxp-pullback {
+  0% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+  35%,
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+.fxp-v-wipe {
+  animation-name: fxp-wipe;
+}
+@keyframes fxp-wipe {
+  0% {
+    clip-path: inset(0 100% 0 0);
+  }
+  45%,
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.fxp-v-rise {
+  animation-name: fxp-rise;
+}
+@keyframes fxp-rise {
+  0% {
+    transform: translateY(60%);
+    opacity: 0;
+  }
+  40%,
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+.fxp-v-swipe {
+  animation-name: fxp-swipe;
+}
+@keyframes fxp-swipe {
+  0% {
+    transform: translateX(-70%);
+    opacity: 0;
+  }
+  40%,
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+.fxp-v-pop {
+  animation-name: fxp-pop;
+}
+@keyframes fxp-pop {
+  0% {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  22% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  34%,
+  100% {
+    transform: none;
+  }
+}
+.fxp-v-word,
+.fxp-v-type {
+  animation: none;
+}
+.fxp-v-word > span,
+.fxp-v-type > span {
+  display: inline-block;
+  white-space: pre;
+  animation: fxp-letter 2.4s infinite;
+  animation-delay: calc(var(--i) * 70ms);
+}
+.fxp-v-type > span {
+  animation-name: fxp-type;
+  animation-timing-function: steps(1, end);
+}
+@keyframes fxp-letter {
+  0% {
+    opacity: 0;
+    transform: translateY(40%);
+  }
+  18%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fxp-type {
+  0% {
+    opacity: 0;
+  }
+  4%,
+  100% {
+    opacity: 1;
+  }
+}
+/* a look, on a little picture */
+.fxp-look {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.fxp-look-sky {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #2b4fd6 0%, #8b5cf6 52%, #ff9a6e 78%, #ffd59a 100%);
+}
+.fxp-look-sun {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 34%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 999px;
+  background: radial-gradient(circle, #fff7d6 0 38%, #ffd27a 60%, transparent 70%);
+}
+.fxp-look-hill {
+  position: absolute;
+  inset: auto -10% -18% -10%;
+  height: 46%;
+  border-radius: 50% 50% 0 0;
+  background: linear-gradient(180deg, #1c1c3a, #0b0b16);
+}
+.fxp-look-vig {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 70% 66% at 50% 50%, transparent 40%, rgb(0 0 0 / 0.85) 100%);
+}
+.fxp-look-grain {
+  position: absolute;
+  inset: -50%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1.4 -0.3'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+  animation: fxp-grain 0.5s steps(4) infinite;
+}
+@keyframes fxp-grain {
+  to {
+    transform: translate(13%, -9%);
+  }
+}
+.fxp-look-dof {
+  position: absolute;
+  inset: 0;
+  backdrop-filter: blur(2.5px);
+  mask-image: linear-gradient(180deg, #000 0 20%, transparent 40% 62%, #000 84%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0 20%, transparent 40% 62%, #000 84%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fxp-motion,
+  .fxp-out,
+  .fxp-v,
+  .fxp-v > span,
+  .fxp-look-grain {
+    animation: none !important;
+  }
+}
+
+/* =====================================================================================================================
+   The app's bar: one bar across the window (the desktop app's title bar), the places as tabs on its left, what you do
+   with what's open on its right. In the desktop app it's where the window is dragged from, and on a Mac it starts
+   after the window's three buttons.
+   ===================================================================================================================== */
+.app-shell {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--bg-app);
+}
+.titlebar {
+  position: relative;
+  z-index: var(--z-panel);
+  display: grid;
+  height: 46px;
+  flex-shrink: 0;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px 0 10px;
+  background: var(--bg-app);
+}
+.titlebar-left,
+.titlebar-right {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+}
+.titlebar-right {
+  justify-content: flex-end;
+  gap: 4px;
+}
+.titlebar-mid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.titlebar .tb-mark {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  place-items: center;
+  margin-right: 6px;
+  border-radius: var(--radius-md);
+  color: var(--text-1);
+  transition: background-color var(--dur-1) ease;
+}
+.titlebar .tb-mark:hover {
+  background: var(--bg-hover);
+}
+.tb-new {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  place-items: center;
+  margin-left: 2px;
+  border-radius: var(--radius-md);
+  color: var(--text-3);
+  transition:
+    background-color var(--dur-1) ease,
+    color var(--dur-1) ease;
+}
+.tb-new:hover,
+.tb-new[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+.tb-n {
+  margin-left: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.cv-body {
+  padding-left: 8px;
+}
+.tb-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  flex-shrink: 0;
+  background: var(--border-2);
+}
+/* the page under the bar: a sheet beside nothing, with the ground's gap around it */
+.app-page {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  margin: 0 8px 8px;
+  overflow: hidden;
+  border-radius: var(--sheet-radius);
+  background: var(--bg-panel);
+}
+
+/* the desktop app: the bar is the window's title bar */
+.desktop .titlebar {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+.desktop .titlebar button,
+.desktop .titlebar a,
+.desktop .titlebar input,
+.desktop .titlebar [role="tab"],
+.desktop .titlebar [popover],
+.desktop .titlebar .cv-tools {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+.desktop-darwin .titlebar {
+  padding-left: 84px;
+}
+.desktop-darwin.fullscreen .titlebar {
+  padding-left: 10px;
+}
+
+/* Home: the canvas, beside the way back into the editor */
+.resume-canvas {
+  display: inline-flex;
+  height: 40px;
+  align-items: center;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  transition:
+    background-color var(--dur-1) ease,
+    color var(--dur-1) ease;
+}
+.resume-canvas:hover {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}

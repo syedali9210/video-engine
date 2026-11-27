@@ -150,3 +150,18 @@ picked once, in the editor's bar.
   new frame. It re-frames now: a generated film lays itself out for the frame, edge to edge (`film-flow` grows its
   world to the frame's shape), template shots slide to their action, and a template always opens in its own shape. A
   video saved boxed is unboxed when it loads (`unboxed` in `src/studio/formats.ts`).
+
+---
+
+## Round 42: the app (the desktop app, the canvas)
+
+The engine became an app: a Mac app (Electron, `npm run app`, or `npm run app:bundle` for a `Video Engine.app`) whose
+window is the engine, and a canvas where every video you're making sits side by side. Nothing of the engine was
+deleted; two pieces of chrome moved.
+
+| Removed | Why | Where it went / bring it back |
+| --- | --- | --- |
+| **The sidebar** (the mark, Search and fold beside it, New video, Home, Brand kit, Settings at its foot) | A column down the left of every page, and a second way around beside the editor's own bar. A desktop app's window has one bar: its title bar, where the window is dragged from. | One **bar** across the top (`TitleBar.tsx`): the places as tabs (Home, Canvas, the open video, Brand kit), **+** for a new video, Search and Settings on the right. `Sidebar` is still in `src/shell.tsx`; to bring it back, render it beside `.app-page` in the desktop branch of `src/App.tsx` (as at `80b82b1`). |
+| **The editor's own bar** (`.editor-bar.two`: Home and the video's name as tabs, its shape, History, More, Claude, Export) | The app's bar carries the same tabs, and the editor's actions sit on its right while the editor is open. | The editor's actions are `exportBtn` in `src/App.tsx`, passed to `TitleBar` as `right`. The `.editor-bar` styles are still in `src/engine.css`. |
+| **"Use this template" replacing the video you had** (Home) | With every video on the canvas, a template is a new video, not a replacement. | Home's **Use this template** puts a new video on the canvas. In the editor, the **Templates** panel still replaces the video that's open (undoable), as before. |
+| **One video at a time** | The canvas keeps them all. | The editor edits the canvas's picked video; its steps back stay with each video while you move between them. |

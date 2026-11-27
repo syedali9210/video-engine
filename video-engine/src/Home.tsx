@@ -23,7 +23,14 @@ type Props = {
   still: string
   /** a video has been started here before: Home offers to pick it up */
   made: boolean
+  /** the open video's name on the canvas */
+  name?: string
+  /** how many videos are on the canvas */
+  videos?: number
   onContinue: () => void
+  /** the canvas, with every video on it */
+  onCanvas?: () => void
+  /** a template made into a new video on the canvas */
   onUse: (t: Template) => void
 }
 
@@ -90,12 +97,12 @@ export function Home(p: Props) {
   return (
     <main aria-label="Home" className="page-ground scroll-thin min-w-0 flex-1 overflow-y-auto">
       <div className="home">
-        {p.made && <Resume film={p.film} live={p.live} product={p.product} accent={p.accent} still={p.still} onContinue={p.onContinue} />}
+        {p.made && <Resume film={p.film} live={p.live} product={p.name ?? p.product} accent={p.accent} still={p.still} videos={p.videos ?? 1} onContinue={p.onContinue} onCanvas={p.onCanvas} />}
 
         <header className={p.made ? "home-head home-head-after" : "home-head"}>
           <h1 className="dash-title">Templates</h1>
           <p className="dash-sub">
-            Each one is made from <span className="text-fg-2">{p.product}</span>'s screens, words and colours.
+            Each one is made from <span className="text-fg-2">{p.product}</span>'s screens, words and colours, and lands on your canvas as a video of its own.
           </p>
         </header>
 
@@ -234,7 +241,7 @@ function Row({ title, count, children }: { title: string; count: number; childre
 /** Your video, to pick up where you left it: its poster, and pointed at, the video itself playing in the web player
     (the export's own renderer: a whole film drawn live, so it only runs while you look at it), beside its name, its
     length and shape, and the one button that opens it. */
-function Resume({ film, live, product, accent, still, onContinue }: { film: Comp; live?: string; product: string; accent?: string; still: string; onContinue: () => void }) {
+function Resume({ film, live, product, accent, still, videos, onContinue, onCanvas }: { film: Comp; live?: string; product: string; accent?: string; still: string; videos: number; onContinue: () => void; onCanvas?: () => void }) {
   const [ready, setReady] = useState<string | null>(null)
   const [hot, setHot] = useState(false)
   const scenes = film.scenes.length
@@ -268,10 +275,17 @@ function Resume({ film, live, product, accent, still, onContinue }: { film: Comp
         <p className="resume-meta">
           {scenes} {scenes === 1 ? "scene" : "scenes"} · {clock(total(film))} · {SHAPE_NAME[size] ?? "Custom"} {ratioName(size)}
         </p>
-        <button type="button" onClick={onContinue} className="btn-bright mt-5 h-10 px-4 text-ui">
-          Open the editor
-          <ArrowRight size={16} aria-hidden />
-        </button>
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <button type="button" onClick={onContinue} className="btn-bright h-10 px-4 text-ui">
+            Open the editor
+            <ArrowRight size={16} aria-hidden />
+          </button>
+          {onCanvas && (
+            <button type="button" onClick={onCanvas} className="resume-canvas">
+              {videos > 1 ? `All ${videos} videos on the canvas` : "Open the canvas"}
+            </button>
+          )}
+        </div>
       </div>
     </section>
   )

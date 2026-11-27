@@ -6,10 +6,12 @@ then exported as a video or a still.
 
 ```bash
 npm install
-npm run dev       # http://localhost:5180
-npm run previews  # Home's template videos (public/previews), made from your product: run with the dev server up
-npm run check     # the engine's self-checks
-npm run build     # the site
+npm run app         # the desktop app: a window with the engine's server running beside it (port 5190 and up)
+npm run app:bundle  # Video Engine.app (release/), to open from the Dock: it runs the engine from this folder
+npm run dev         # the same engine in your browser: http://localhost:5180
+npm run previews    # Home's template videos (public/previews), made from your product: run with the dev server up
+npm run check       # the engine's self-checks
+npm run build       # the site
 ```
 
 What the redesign (round 41, "focus") took out of the app, why, and how to bring each piece back:
@@ -17,19 +19,63 @@ What the redesign (round 41, "focus") took out of the app, why, and how to bring
 
 ## Places
 
-The sidebar holds, most important first: **New video** (from a template, let the Artist direct, or blank), **Home**,
-**Brand kit**, and Settings at its foot. Search sits beside the mark (Ctrl K). Ctrl \ folds it to its glyphs.
+One bar across the top (in the desktop app, its title bar) holds the places as tabs: **Home**, the **Canvas**, the
+**video** that's open (its timeline), the **Brand kit**; then **+** for a new video (from a template, let the Artist
+direct, or blank). Search (⌘K) and Settings sit on its right.
 
 - **Home**: at the top, your video playing, to continue editing it. Then the templates, a row per type that scrolls
   sideways (its arrows, a hairline between rows), each its own video playing in its own shape; a name shows when you
   point at one, a click previews it big with the one button that uses it. Above them: the search on the left, the
   type and the shape as menus on the right.
+- **Canvas**: every video you're making on one infinite board (see *The canvas* below).
+- **The video's tab**: the timeline editor on the video that's picked, for frame-by-frame work.
 - **Brand kit**: drop your screens, a recording, the logo and the words once; every video and template takes them.
 - **The Lab** (on your own machine only, at `/?lab`): the engine's workshop: template ideas, new films to judge,
   directing briefs, replicating a film, what it learned. Not in the nav.
 
 The sections below describe the engine in depth. Where they mention Creatives, the Canvas, Shaders or the Inbox as
 places in the app, see `removal.md`: their code is kept, their screens are out of the app.
+
+## The desktop app
+
+`npm run app` opens Video Engine in its own window (Electron, `electron/`). The engine's server (Vite with every one of
+its plugins: renders, exports, your media, the canvas) runs in a utility process of the app's, so a render never holds
+up the window; the window shows a short start screen until it answers. The app's bar is the window's title bar, the
+menus carry every shortcut (File: New Video ⌘N, Export ⌘E · Edit: Undo, Duplicate ⌘D, Combine Videos ⌘J, Search ⌘K ·
+View: Home ⌘1, Canvas ⌘2, Timeline Editor ⌘3, Brand Kit ⌘4, zoom, Focus), and the engine's own pages (a review link,
+the web player) open in windows of their own. `npm run app:bundle` makes `release/Video Engine.app` (or pass a folder,
+`npm run app:bundle -- ~/Applications`): Electron's own app, named, given the engine's icon, pointed at this folder and
+signed for this Mac. It runs the engine from here, so keep this folder where it is.
+
+Why Electron and not SwiftUI: the engine is TypeScript from end to end and its films are drawn by Chromium. Electron
+keeps every line of it and ships its own Chromium, so the app moves and renders exactly as the exports do. A SwiftUI
+app would have had to rewrite the engine or host it in WebKit (Safari's engine). Cardboard, the editor this one takes
+cues from, is an Electron app too.
+
+## The canvas
+
+Every video you're making, side by side on one infinite board (`src/board`). A template, a blank video, the Artist's
+take, or a picture or video dropped from your Mac lands on it as a **frame**: the video in its own shape, playing when
+you point at it, with its name, length and shape over it. Move around with two fingers, pinch to zoom, Space-drag or
+the hand to pan; ⇧1 fits everything.
+
+- **Make another from one**: ⌥-drag a video, or ⌘D. The copy keeps its effects wired into the same nodes.
+- **Combine**: pick two or more (Shift-click, or drag a box round them) and press ⌘J (or **Combine** in the settings):
+  one new video of all of them, left to right, in the first one's shape, each part re-framed and keeping its own grounds
+  and effects, a dissolve where one meets the next. A generated film keeps its own plan inside it (each part marked,
+  so a change to one part's cut or words never re-cuts another's).
+- **Effects as nodes**: the library's Effects come by kind: **Text in** (the kit's title animations), **Text style**,
+  **Motion**, **Text out**, **Generated words** (a generated film's own ways in) and **Look** (a grade over the whole
+  video). Beside a video, its strip lists the whole video and every title; drag an effect onto a title (or onto the
+  video, for every title it fits), or drag from a node's dot onto a title, and a wire joins them. Pick the node and its
+  settings are on the right: every title it's wired into changes as you tune it. Pull the wire (or delete the node) and
+  the title is back the way it was.
+- **The timeline**: double-click a video (or **Edit on the timeline**) and the classic editor opens on it: the rail,
+  the stage, the timeline and the inspector, exactly as before. What you change there is on the canvas when you come
+  back, and the other way round.
+
+The board is kept by the engine's server in `.engine-data/board` (`server/board.ts`), so the browser and the desktop app
+open the same one; each window also keeps a copy for an instant start.
 
 ## The Lab runs on your machine only
 
@@ -133,7 +179,7 @@ Open a film (Films → *Continue*, or a template) to make a composition: scenes 
 
 **Speed.** A video is split at its hard cuts between up to four Chromes rendering side by side, as many as free memory and cores allow (`STUDIO_WORKERS` sets the number). All of them feed one encoder in film order, and the picture is the one a single renderer makes. Finished exports are deleted from the temp folder after a day.
 
-## Canvas
+## Creatives (the website canvas, out of the app)
 
 *Canvas* is the second workspace, beside the Studio (Creatives → *Continue*, or a layout). It designs an interactive piece for a site the way a design tool does: one frame on an endless canvas. What you see is what ships, because the editor draws the frame with the same small runtime a site uses (`public/canvas.js`).
 - **Live devices and components.** Drag an iPhone, iPad, MacBook or Duo from *Assets* onto the frame, and pick its screen: a library animation running at the device's own viewport. Library components come in as live pages too. In *Play* you can scroll and tap them.

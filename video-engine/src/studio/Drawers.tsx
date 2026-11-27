@@ -106,7 +106,7 @@ export function TemplatesDrawer({ product, accent, onPick, onArtist }: { product
             <Group>{g.name}</Group>
             <ul className="grid grid-cols-2 gap-2">
               {g.list.map((t, i) => (
-                <li key={t.id} className="min-w-0">
+                <li key={t.id} className="aspect-[16/10] min-w-0">
                   <button type="button" onClick={() => onPick(t)} title={t.name} aria-label={`${t.name}: use this template`} className="tcard !rounded-lg">
                     <Clip id={t.id} size={t.size ?? madeOf(t, product, accent).c?.size ?? "16x9"} offset={(i * 2.6) % 11} fallback={<FilmPoster bare t={t} product={product} accent={accent} />} />
                     <span aria-hidden className="tcard-name !px-2.5 !pb-2 !pt-5 !text-caption">
@@ -249,8 +249,9 @@ export async function uploadToLibrary(f: File): Promise<MediaItem> {
 
 const isMedia = (f: File) => /^(image|video)\//.test(f.type)
 
-/** Media: a search and the upload beside it, then your pictures and videos. A click puts one in the scene. */
-export function MediaDrawer({ onUse }: { onUse: (m: MediaItem) => void }) {
+/** Media: a search and the upload beside it, then your pictures and videos. A click puts one in the scene; on the
+    canvas, one can also be dragged out onto the board (`onDrag`). */
+export function MediaDrawer({ onUse, onDrag }: { onUse: (m: MediaItem) => void; onDrag?: (e: DragEvent, m: MediaItem) => void }) {
   const [items, setItems] = useState<MediaItem[] | null>(null)
   const [error, setError] = useState("")
   const [q, setQ] = useState("")
@@ -339,7 +340,7 @@ export function MediaDrawer({ onUse }: { onUse: (m: MediaItem) => void }) {
             {!items && !error && [0, 1, 2, 3].map((k) => <li key={k} className="skeleton aspect-video rounded-lg" />)}
             {shown.map((m) => (
               <li key={m.id} className="min-w-0">
-                <button type="button" onClick={() => onUse(m)} aria-label={`${m.name}: put it in this scene`} title={m.name} className="media-item">
+                <button type="button" onClick={() => onUse(m)} draggable={!!onDrag} onDragStart={onDrag && ((e) => onDrag(e, m))} aria-label={onDrag ? `${m.name}: put it on the canvas` : `${m.name}: put it in this scene`} title={m.name} className="media-item">
                   {m.type.startsWith("video/") ? (
                     <>
                       <video src={m.url} muted loop playsInline preload="metadata" onPointerEnter={(e) => void e.currentTarget.play().catch(() => {})} onPointerLeave={(e) => e.currentTarget.pause()} />
