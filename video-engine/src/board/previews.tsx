@@ -1,32 +1,14 @@
-// An effect shown as itself, small: a word coming in the way the effect brings it in, set in its style, moving the
-// way it moves, leaving the way it leaves; a look as a picture graded with it. The same on a card in the library and
-// on a node on the board. Each plays only while it's on screen (and holds still under reduced motion).
+// An effect shown as itself, small: a word filled, stroked or on its plate, coming in the way it brings it in, moving
+// or leaving the way it does; a colour correction or a stylize as a little picture with it on. The effects menu shows
+// the one you point at; an effect's settings show its own, as you tune it. Each moves only while it's on screen (and
+// holds still, settled, under reduced motion or when asked to).
 import type { CSSProperties } from "react"
 import { AnimSample } from "../studio/Kit"
 import type { TextAnim } from "../studio/textanim"
 import type { SceneFx } from "../studio/fx"
-import type { Effect, MotionParams, OutParams, StyleParams, WordsParams } from "./effects"
+import { fxOf, type AmountParams, type DriftParams, type Effect, type FillParams, type FocusParams, type OutParams, type Params, type ScaleParams, type StrokeParams, type WordsParams } from "./effects"
 
-const FONT: Record<string, string | undefined> = { serif: '"Instrument Serif", Georgia, serif', mono: '"Geist Mono", ui-monospace, monospace', display: undefined, text: undefined }
-
-/** a title style on a sample word, at the card's size */
-export const styleCss = (s: StyleParams, scale = 1): CSSProperties => ({
-  fontFamily: FONT[s.font ?? "text"],
-  fontWeight: s.weight ?? 600,
-  fontStyle: s.italic ? "italic" : undefined,
-  fontSize: Math.round((s.font === "mono" ? 10.5 : Math.min(24, Math.max(12, (s.size ?? 5) * 2.4))) * scale),
-  letterSpacing: s.tracking != null ? `${s.tracking}em` : s.font === "mono" ? "0.16em" : s.font === "serif" ? "-0.01em" : "-0.035em",
-  textTransform: s.caps || s.font === "mono" ? "uppercase" : undefined,
-  lineHeight: 1.05,
-  color: s.outline ? "transparent" : s.color || undefined,
-  WebkitTextStroke: s.outline ? "1px currentColor" : undefined,
-  padding: s.boxed ? "3px 8px" : s.plate ? "4px 9px" : undefined,
-  boxShadow: s.boxed ? "inset 0 0 0 1px currentColor" : undefined,
-  background: s.plate ? "rgb(0 0 0 / 0.55)" : undefined,
-  borderRadius: s.plate ? 6 : undefined,
-})
-
-/** a look on a picture: CSS filters close to the grade, a vignette and grain over it */
+/** a look on a picture: CSS filters close to the grade, the bloom as a glow */
 export function lookCss(fx: SceneFx): CSSProperties {
   const g = fx.grade
   const parts = [
@@ -40,52 +22,88 @@ export function lookCss(fx: SceneFx): CSSProperties {
   return { filter: parts.join(" ") || undefined }
 }
 
+/** a Fill's gradient as CSS, through the letters */
+export const fillCss = (f: FillParams): string =>
+  f.kind === "radial" ? `radial-gradient(circle at 50% 50%, ${f.a}, ${f.b})` : f.kind === "angular" ? `conic-gradient(from ${f.angle}deg, ${f.a}, ${f.b}, ${f.a})` : `linear-gradient(${f.angle + 90}deg, ${f.a}, ${f.b})`
+
 const SAMPLE = "Launch day"
 
-export function EffectPreview({ e, params, text = SAMPLE, big, still }: { e: Effect; params?: Effect["params"]; text?: string; big?: boolean; /** held at rest: a node on the board moves only while it's pointed at or picked */ still?: boolean }) {
+export function EffectPreview({ e, params, text = SAMPLE, big, still }: { e: Effect; params?: Params; text?: string; big?: boolean; still?: boolean }) {
   const p = params ?? e.params
-  if (e.cat === "in") return <AnimSample anim={p as TextAnim} text={text} still={still} className="fxp-word" style={{ fontSize: big ? 22 : 15, fontWeight: 650, letterSpacing: "-0.03em" }} />
-  if (e.cat === "style")
-    return (
-      <span className="fxp-word" style={styleCss(p as StyleParams, big ? 1.2 : 0.8)}>
-        {text}
-      </span>
-    )
-  if (e.cat === "motion") {
-    const m = p as MotionParams
-    return (
-      <span className={`fxp-word fxp-motion fxp-m-${m.prop}`} style={{ "--fx-from": m.prop === "scale" ? m.from[0] : m.prop === "blur" ? `${m.from[0] * 2}px` : `${(m.from[0] ?? 0) * 260}px`, "--fx-from-y": `${(m.from[1] ?? 0) * 260}px`, "--fx-to": m.prop === "scale" ? m.to[0] : m.prop === "blur" ? `${m.to[0] * 2}px` : `${(m.to[0] ?? 0) * 260}px`, "--fx-to-y": `${(m.to[1] ?? 0) * 260}px`, fontSize: big ? 22 : 15 } as CSSProperties}>
-        {text}
-      </span>
-    )
-  }
-  if (e.cat === "out")
-    return (
-      <span className={`fxp-word fxp-out fxp-out-${(p as OutParams).kind}`} style={{ fontSize: big ? 22 : 15, "--fx-dur": `${Math.max(0.2, (p as OutParams).dur)}s` } as CSSProperties}>
-        {text}
-      </span>
-    )
-  if (e.cat === "words")
-    return (
-      <span className={`fxp-word fxp-v fxp-v-${(p as WordsParams).variant}`} style={{ fontSize: big ? 22 : 15 }}>
-        {(p as WordsParams).variant === "word" || (p as WordsParams).variant === "type"
-          ? text.split("").map((ch, i) => (
-              <span key={i} style={{ "--i": i } as CSSProperties}>
-                {ch}
-              </span>
-            ))
-          : text}
-      </span>
-    )
-  const fx = p as SceneFx
-  return (
-    <span className="fxp-look" style={lookCss(fx)}>
-      <span className="fxp-look-sky" />
-      <span className="fxp-look-sun" />
-      <span className="fxp-look-hill" />
-      {!!fx.vignette && <span className="fxp-look-vig" style={{ opacity: Math.min(1, fx.vignette * 1.4) }} />}
-      {!!fx.grain && <span className="fxp-look-grain" style={{ opacity: Math.min(0.9, 0.2 + fx.grain) }} />}
-      {!!fx.focus && <span className="fxp-look-dof" />}
+  const size = big ? 24 : 16
+  const word = (cls = "", style: CSSProperties = {}, body: React.ReactNode = text) => (
+    <span className={`fxp-word ${still ? "fxp-still" : ""} ${cls}`} style={{ fontSize: size, ...style }}>
+      {body}
     </span>
   )
+  const letters = text.split("").map((ch, i) => (
+    <span key={i} style={{ "--i": i } as CSSProperties}>
+      {ch}
+    </span>
+  ))
+  switch (e.id) {
+    case "fill": {
+      const f = p as FillParams
+      return word(f.drift ? "fxp-fill-drift" : "", { backgroundImage: fillCss(f), backgroundSize: f.drift ? "220% 100%" : undefined, WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" })
+    }
+    case "stroke":
+      return word("", { color: "transparent", WebkitTextStroke: `1.2px ${(p as StrokeParams).color || "currentColor"}` })
+    case "plate":
+      return word("", { padding: "5px 10px", borderRadius: 7, background: "rgb(0 0 0 / 0.6)", color: "#fff" })
+    case "blur":
+      return word("", { filter: `blur(${((p as AmountParams).amount * 2.2).toFixed(2)}px)` })
+    case "fade":
+      return word("", { opacity: (p as AmountParams).amount })
+    case "animator":
+      return <AnimSample anim={p as TextAnim} text={text} still={still} className="fxp-word" style={{ fontSize: size, fontWeight: 650, letterSpacing: "-0.03em" }} />
+    case "typeon":
+      return word("fxp-v fxp-v-type", {}, letters)
+    case "stagger":
+      return word(
+        "fxp-v fxp-v-word",
+        {},
+        text.split(" ").map((w, i) => (
+          <span key={i} style={{ "--i": i * 3 } as CSSProperties}>
+            {w}
+            {i < text.split(" ").length - 1 ? " " : ""}
+          </span>
+        )),
+      )
+    case "sweep":
+      return word("fxp-sweep")
+    case "drift": {
+      const d = p as DriftParams
+      const k = 260 * d.dist
+      const v = d.dir === "up" ? [0, k] : d.dir === "down" ? [0, -k] : d.dir === "left" ? [k, 0] : [-k, 0]
+      return word("fxp-motion", { "--fx-from": `${v[0]}px`, "--fx-from-y": `${v[1]}px`, "--fx-to": `${-v[0]}px`, "--fx-to-y": `${-v[1]}px` } as CSSProperties)
+    }
+    case "scale": {
+      const s = p as ScaleParams
+      return word("fxp-motion fxp-m-scale", { "--fx-from": s.from, "--fx-to": s.to } as CSSProperties)
+    }
+    case "focus":
+      return word("fxp-motion fxp-m-blur", { "--fx-from": `${(p as FocusParams).from * 2}px`, "--fx-to": "0px" } as CSSProperties)
+    case "exit": {
+      const o = p as OutParams
+      return word(`fxp-out fxp-out-${o.kind}`, { "--fx-dur": `${Math.max(0.2, o.dur)}s` } as CSSProperties)
+    }
+    case "words": {
+      const v = (p as WordsParams).variant
+      return word(`fxp-v fxp-v-${v}`, {}, v === "word" || v === "type" ? letters : text)
+    }
+    default: {
+      const fx = fxOf(e, p)
+      return (
+        <span className={`fxp-look ${still ? "fxp-still" : ""}`} style={lookCss(fx)}>
+          <span className="fxp-look-sky" />
+          <span className="fxp-look-sun" />
+          <span className="fxp-look-hill" />
+          {!!fx.vignette && <span className="fxp-look-vig" style={{ opacity: Math.min(1, fx.vignette * 1.4) }} />}
+          {!!fx.grain && <span className="fxp-look-grain" style={{ opacity: Math.min(0.9, 0.2 + fx.grain) }} />}
+          {!!fx.split && <span className="fxp-look-split" style={{ opacity: Math.min(1, fx.split * 1.6) }} />}
+          {!!fx.focus && <span className="fxp-look-dof" />}
+        </span>
+      )
+    }
+  }
 }

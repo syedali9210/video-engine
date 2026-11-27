@@ -1,12 +1,12 @@
 // What the canvas does to a board, as plain functions: a board in, a board out. Wiring an effect puts it on its
 // target; pulling a wire, or deleting its node, puts the target back the way it was.
 import { uid, type Comp } from "../studio/comp"
-import { accepts, apply, clear, effectOf, type Category, type Params } from "./effects"
+import { apply, clash, clear, effectOf, fits, type Effect, type Params } from "./effects"
 import { alive, copyFrame, frameOf, keyOf, sameTarget, type Board, type BoardFrame, type FxNode, type Link, type Target } from "./model"
 
-const catOfNode = (b: Board, nodeId: string): Category | null => {
+const effectOfNode = (b: Board, nodeId: string): Effect | null => {
   const n = b.nodes.find((x) => x.id === nodeId)
-  return (n && effectOf(n.fx)?.cat) ?? null
+  return (n && effectOf(n.fx)) ?? null
 }
 
 /** One frame changed. */
@@ -22,67 +22,76 @@ export function putComp(b: Board, id: string, comp: Comp): Board {
 
 export const addFrames = (b: Board, ...frames: BoardFrame[]): Board => ({ ...b, frames: [...b.frames, ...frames] })
 
-/** An effect wired into a target: any wire of the same kind already into that target is pulled first (a title has one
-    way in, one style, one motion, one way out), then the effect goes on. */
+/** An effect linked to a target: any effect on that target that owns the same thing (a title has one way in, one
+    fill, one drift…; a Look owns a video's whole grade) is taken off first, then the effect goes on. */
 export function link(b: Board, nodeId: string, to: Target): Board {
-  const cat = catOfNode(b, nodeId)
-  if (!cat || !accepts(cat, to.kind)) return b
+  const e = effectOfNode(b, nodeId)
+  if (!e || !fits(e, to.kind)) return b
   if (b.links.some((l) => l.node === nodeId && sameTarget(l.to, to))) return b
   let next = b
-  for (const l of b.links) if (sameTarget(l.to, to) && catOfNode(b, l.node) === cat) next = unlink(next, l.id)
+  for (const l of b.links) {
+    if (!sameTarget(l.to, to)) continue
+    const o = effectOfNode(b, l.node)
+    if (o && clash(o, e)) next = unlink(next, l.id)
+  }
   const node = next.nodes.find((n) => n.id === nodeId)!
   const f = next.frames.find((x) => x.id === to.frame)
   if (!f) return b
   const id = uid()
-  const { comp, was } = apply(f.comp, to, cat, node.params as Params, undefined, id)
+  const { comp, was } = apply(f.comp, to, e, node.params as Params, undefined, id)
   return { ...editFrame(next, f.id, (x) => ({ ...x, comp })), links: [...next.links, { id, node: nodeId, to, was }] }
 }
 
-/** A wire pulled: its target as it was before. */
+/** A link taken off: its target as it was before. */
 export function unlink(b: Board, linkId: string): Board {
   const l = b.links.find((x) => x.id === linkId)
   if (!l) return b
-  const cat = catOfNode(b, l.node)
+  const e = effectOfNode(b, l.node)
   const f = b.frames.find((x) => x.id === l.to.frame)
   const rest = { ...b, links: b.links.filter((x) => x.id !== linkId) }
-  if (!cat || !f) return rest
-  return editFrame(rest, f.id, (x) => ({ ...x, comp: clear(x.comp, l.to, cat, l.was, l.id) }))
+  if (!e || !f) return rest
+  return editFrame(rest, f.id, (x) => ({ ...x, comp: clear(x.comp, l.to, e, l.was, l.id) }))
 }
 
-/** A node's settings changed: every target it's wired into changes with it. */
+/** An effect's settings changed: every target it's linked to changes with it. */
 export function setParams(b: Board, nodeId: string, params: Params): Board {
-  const cat = catOfNode(b, nodeId)
+  const e = effectOfNode(b, nodeId)
   let next: Board = { ...b, nodes: b.nodes.map((n) => (n.id === nodeId ? { ...n, params: params as Record<string, unknown> } : n)) }
-  if (!cat) return next
+  if (!e) return next
   for (const l of next.links.filter((x) => x.node === nodeId)) {
     const f = next.frames.find((x) => x.id === l.to.frame)
     if (!f) continue
-    const { comp } = apply(f.comp, l.to, cat, params, l.was, l.id)
+    const { comp } = apply(f.comp, l.to, e, params, l.was, l.id)
     next = editFrame(next, f.id, (x) => ({ ...x, comp }))
   }
   return next
 }
 
-/** A new node for an effect, at a place on the board. */
-export function addNode(b: Board, fx: string, at: { x: number; y: number }): { board: Board; id: string } {
+/** A new effect layer in a video (`home`), with the effect's own settings. */
+export function addNode(b: Board, fx: string, at: { x: number; y: number }, home?: string): { board: Board; id: string } {
   const e = effectOf(fx)
   if (!e) return { board: b, id: "" }
-  const n: FxNode = { id: uid(), fx, params: structuredClone(e.params) as Record<string, unknown>, x: Math.round(at.x), y: Math.round(at.y) }
+  const n: FxNode = { id: uid(), fx, params: structuredClone(e.params) as Record<string, unknown>, x: Math.round(at.x), y: Math.round(at.y), ...(home ? { home } : {}) }
   return { board: { ...b, nodes: [...b.nodes, n] }, id: n.id }
 }
 
-/** Frames, nodes and wires deleted: a deleted wire, or a deleted node's, is pulled (its target put back); a deleted
-    frame's wires go with it. */
+/** Frames, effects and links deleted: a deleted link, or a deleted effect's, is taken off (its target put back); a
+    deleted frame's links go with it, and so do its effects linked nowhere else. */
 export function remove(b: Board, ids: Set<string>): Board {
   let next = b
   for (const l of b.links) if ((ids.has(l.node) || ids.has(l.id)) && !ids.has(l.to.frame)) next = unlink(next, l.id)
+  const links = next.links.filter((l) => !ids.has(l.node) && !ids.has(l.to.frame) && !ids.has(l.id))
   return {
     ...next,
     frames: next.frames.filter((f) => !ids.has(f.id)),
-    nodes: next.nodes.filter((n) => !ids.has(n.id)),
-    links: next.links.filter((l) => !ids.has(l.node) && !ids.has(l.to.frame) && !ids.has(l.id)),
+    // an effect goes with its video when it's linked into nothing that stays
+    nodes: next.nodes.filter((n) => !ids.has(n.id) && !(n.home && ids.has(n.home) && !links.some((l) => l.node === n.id))),
+    links,
   }
 }
+
+/** The effects listed in a video's layers: those linked into it, and those added to it and linked nowhere yet. */
+export const effectsIn = (b: Board, frameId: string): FxNode[] => b.nodes.filter((n) => n.home === frameId || b.links.some((l) => l.node === n.id && l.to.frame === frameId))
 
 /** Things moved on the board. */
 export const move = (b: Board, ids: Set<string>, dx: number, dy: number): Board => ({

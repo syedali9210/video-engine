@@ -25,8 +25,9 @@ export type BoardFrame = {
   /** where it came from: a template's id, "blank", "media", "copy" or "combined" */
   from?: string
 }
-/** An effect on the board: which one, its settings, where it sits. */
-export type FxNode = { id: string; fx: string; params: Record<string, unknown>; x: number; y: number }
+/** An effect: which one, its settings, and the video it was added to (its layer is listed there, linked or not;
+    linked, it's listed with every video it's linked into). `x`, `y`: where it sat on the board (kept, unused). */
+export type FxNode = { id: string; fx: string; params: Record<string, unknown>; x: number; y: number; home?: string }
 /** What an effect is wired into: a title, a generated film's words, or the whole video. */
 export type Target = { kind: "text"; frame: string; scene: string; layer: string } | { kind: "words"; frame: string; scene: string } | { kind: "video"; frame: string }
 /** A wire: an effect into a target. `was` keeps what the target had before the effect, so pulling the wire puts it back. */
@@ -50,20 +51,13 @@ export const heightOf = (f: BoardFrame) => f.w / aspectOf(f.comp)
 /** A frame's box on the board. */
 export const boxOf = (f: BoardFrame) => ({ x: f.x, y: f.y, w: f.w, h: heightOf(f) })
 
-export const NODE_W = 208
-export const NODE_H = 132
-
-/** Where a new frame goes: right of everything (or under the given frames), on the same top line. */
-export function placeFor(b: Board, w: number, beside?: BoardFrame[]): { x: number; y: number } {
+/** Where a new frame goes: right of everything (or of the given frames), on the same top line. */
+export function placeFor(b: Board, _w: number, beside?: BoardFrame[]): { x: number; y: number } {
   const list = beside?.length ? beside : b.frames
   if (!list.length) return { x: 0, y: 0 }
-  const right = Math.max(...list.map((f) => f.x + f.w + (sockets(f).length ? STRIP_W + 24 : 0)))
+  const right = Math.max(...list.map((f) => f.x + f.w))
   const top = Math.min(...list.map((f) => f.y))
-  // past any effects wired to them
-  const nodesRight = b.nodes.filter((n) => n.y < top + 600 && n.x > right - 40).map((n) => n.x + NODE_W)
-  const x = Math.max(right, ...nodesRight) + GAP
-  void w
-  return { x: Math.round(x), y: Math.round(top) }
+  return { x: Math.round(right + GAP), y: Math.round(top) }
 }
 const GAP = 96
 
@@ -187,6 +181,14 @@ export function sockets(f: BoardFrame): Socket[] {
 }
 const oneLine = (s: string) => s.replace(/\s*\|\s*/g, " ").replace(/\s+/g, " ").trim()
 
+/** A title (or a video's own row) picked in its video's layers: its id in a selection. */
+export const rowId = (frame: string, key: string) => `row:${frame}|${key}`
+export const parseRow = (id: string): { frame: string; key: string } | null => {
+  if (!id.startsWith("row:")) return null
+  const [frame, key] = id.slice(4).split("|")
+  return frame && key ? { frame, key } : null
+}
+
 export const keyOf = (t: Target) => (t.kind === "video" ? "video" : t.kind === "text" ? `t:${t.scene}:${t.layer}` : `w:${t.scene}`)
 export const sameTarget = (a: Target, b: Target) => a.frame === b.frame && keyOf(a) === keyOf(b)
 
@@ -204,23 +206,6 @@ export function alive(b: Board, t: Target) {
   return sockets(f).some((s) => s.key === keyOf(t))
 }
 
-/* ---------------- the strip of sockets beside a frame ---------------- */
-
-export const STRIP_W = 216
-export const ROW_H = 30
-export const STRIP_PAD = 8
-/** Where a socket's dot sits on the board: on the strip's outer edge, level with its row. */
-export function socketAt(f: BoardFrame, key: string): { x: number; y: number } | null {
-  const i = sockets(f).findIndex((s) => s.key === key)
-  if (i < 0) return null
-  return { x: f.x + f.w + 16 + STRIP_W, y: f.y + STRIP_PAD + i * ROW_H + ROW_H / 2 }
-}
-/** Where a node's input sits: the middle of its left edge's top. */
-export const nodeIn = (n: FxNode) => ({ x: n.x, y: n.y + 26 })
-
-/** The strip's height. */
-export const stripH = (f: BoardFrame) => STRIP_PAD * 2 + sockets(f).length * ROW_H
-
 /** A frame's label in the editor's words: its scene's name for a socket. */
 export const sceneName = (c: Comp, id: string) => {
   const i = c.scenes.findIndex((s) => s.id === id)
@@ -230,10 +215,8 @@ export const sceneName = (c: Comp, id: string) => {
 /* ---------------- the board's bounds ---------------- */
 
 export function bounds(b: Board, only?: Set<string>): { x: number; y: number; w: number; h: number } | null {
-  const boxes = [
-    ...b.frames.filter((f) => !only || only.has(f.id)).map((f) => ({ x: f.x, y: f.y - 28, w: f.w + (sockets(f).length > 1 ? 16 + STRIP_W : 0), h: Math.max(heightOf(f), stripH(f)) + 28 })),
-    ...b.nodes.filter((n) => !only || only.has(n.id)).map((n) => ({ x: n.x, y: n.y, w: NODE_W, h: NODE_H })),
-  ]
+  // the videos (their labels above them included); effects live in the videos' layers, not on the board
+  const boxes = b.frames.filter((f) => !only || only.has(f.id)).map((f) => ({ x: f.x, y: f.y - 28, w: f.w, h: heightOf(f) + 28 }))
   if (!boxes.length) return null
   const x = Math.min(...boxes.map((r) => r.x))
   const y = Math.min(...boxes.map((r) => r.y))
