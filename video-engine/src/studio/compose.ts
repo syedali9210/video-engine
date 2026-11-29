@@ -26,6 +26,7 @@ import { assemble } from "./assemble.ts"
 import { cartoonFor, ditherFor, embedFor, endsOnExit, geometryFor, lengthOf as engineLength, mographFor, type EngineSpec } from "./engines.ts"
 import { backdropFor, type BackdropKind } from "./backdrop.ts"
 import { TASTE, judge, type Verdict } from "./guardrails.ts"
+import type { TextFx } from "./textfx.ts"
 import { TEXT_KINDS, TURNS, cameraPlan, type CameraDecision } from "./decide.ts"
 import { MEASURED } from "./styles.ts"
 import { pickCut as engineCut, scores } from "./transitions.ts"
@@ -35,7 +36,9 @@ export const TRANSITIONS: Transition[] = ["morph", "iris", "push", "blur", "slid
 export type Tone = "calm" | "bright" | "bold"
 /** the choices, any set by hand: the motion style, per scene a variant, per cut (index of the scene it goes into) a
     transition */
-export type Style = { tone?: Tone; seed?: number; motion?: string; variants?: (string | null)[]; transitions?: (Transition | null)[] }
+/** `fx`: a words scene's own look, by scene (textfx.ts: halftone, a shadow, glass…), set on the canvas; drawn on its
+    words, never changing what the generator decided */
+export type Style = { tone?: Tone; seed?: number; motion?: string; variants?: (string | null)[]; transitions?: (Transition | null)[]; fx?: (TextFx | null)[]; family?: (string | null)[] }
 export const VARIANTS: Record<FlowScene["kind"], string[]> = {
   words: ["pullback", "wipe", "rise", "word", "type", "swipe", "pop"],
   prompt: ["between", "center"],
@@ -784,6 +787,10 @@ export function compose(f: Flow, st?: Style): Graph & { choices: ReturnType<type
     const o = build(s, x, i)
     // when it's really done: what its builder says, or the last key of its own that stays put when it's made longer
     o.done = doneOf(o, build(s, { ...x, E: x.E + 30 }, i))
+    // a words scene's own look and face (the font library, fonts.ts), from the canvas, on its words
+    const look = s.kind === "words" ? (st ?? f.style)?.fx?.[i] : null
+    const face = s.kind === "words" ? (st ?? f.style)?.family?.[i] : null
+    if (look || face) o.els = o.els.map((e) => (e.kind === "text" ? { ...e, c: { ...(e.c ?? {}), ...(look ? { fx: look } : {}), ...(face ? { family: face } : {}) } } : e))
     // words want reading time from when they start to show
     const said = s.kind === "words" ? s.text : s.kind === "end" ? `${s.lead} ${s.tail} ${s.swap?.join(" ") ?? ""}` : ""
     if (said) o.done = Math.max(o.done, at[i] + T / 2 + TASTE.read.base + said.split(/\s+/).filter(Boolean).length / TASTE.read.wps - ms.hold)

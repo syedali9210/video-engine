@@ -1,0 +1,284 @@
+<!doctype html>
+<!--
+  Home's backdrop, painted once: a warm dusk over mesas and a canyon, in oil. Three passes on the GPU:
+    1. the scene: a sky of long clouds round a low sun, four ranges of mesas going back into haze (flat tops, steep
+       cliffs lit on the side facing the light, eroded walls, strata), a dark foreground;
+    2. an anisotropic Kuwahara filter, its ellipses laid along the strokes: flat areas of paint with the edges kept;
+    3. the brush: the paint smeared along each stroke, each dab its own shade, bristles, canvas and grain.
+  scripts/backdrop.mjs saves it as public/home/stage.webp and a small blurred copy, public/home/stage-soft.webp (for
+  when Home scrolls to the templates). Nothing of it runs in the app: the app shows the two pictures.
+-->
+<meta charset="utf-8" />
+<title>Backdrop</title>
+<style>
+  html,
+  body {
+    margin: 0;
+    background: #222;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: auto;
+  }
+</style>
+<canvas id="c"></canvas>
+<script>
+  const VS = `#version 300 es
+in vec2 a;
+void main() { gl_Position = vec4(a, 0.0, 1.0); }`
+
+  const COMMON = `#version 300 es
+precision highp float;
+uniform vec2 R;
+uniform float S;
+out vec4 outColor;
+float h1(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h1(i), h1(i + vec2(1.0, 0.0)), u.x), mix(h1(i + vec2(0.0, 1.0)), h1(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(vec2 p) {
+  float s = 0.0, a = 0.5;
+  mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+  for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = m * p + vec2(3.1, 1.7); a *= 0.5; }
+  return s;
+}
+vec3 hex(int c) { return vec3(float((c >> 16) & 255), float((c >> 8) & 255), float(c & 255)) / 255.0; }
+// the strokes' direction: level in the sky, livelier over the land
+float strokeAngle(vec2 q) {
+  float land = 1.0 - smoothstep(0.3, 0.56, q.y);
+  return (fbm(q * 2.4 + 11.0 + S) - 0.5) * mix(0.32, 0.7, land);
+}
+`
+
+  const FS_SCENE =
+    COMMON +
+    `
+float A;
+vec3 sky(vec2 q) {
+  float y = q.y;
+  vec3 c = mix(hex(0xf3b582), hex(0xd36a39), smoothstep(0.4, 0.66, y));
+  c = mix(c, hex(0x93391f), smoothstep(0.7, 1.08, y));
+  vec2 sun = vec2(0.6 * A, 0.37);
+  vec2 d2 = (q - sun) * vec2(0.45, 1.0);
+  float d = length(d2);
+  c = mix(c, hex(0xffe4bd), 0.72 * exp(-d * d * 14.0));
+  c += hex(0xff9450) * 0.14 * exp(-d * 2.2);
+  // long clouds: dark bands, and the edges the sun lights
+  float cl = fbm(vec2(q.x * 0.9 + 3.0 + S, q.y * 6.0));
+  float band = smoothstep(0.48, 0.68, cl) * smoothstep(0.5, 0.86, y);
+  c = mix(c, c * vec3(0.72, 0.58, 0.52), band * 0.62);
+  float lit = smoothstep(0.55, 0.74, fbm(vec2(q.x * 1.3 + 9.0 + S, q.y * 9.0)));
+  c = mix(c, hex(0xffd9ab), lit * 0.32 * smoothstep(0.46, 0.8, y) * (1.0 - band));
+  return c;
+}
+float ridge(float x, float base, float amp, float freq, float seed) {
+  float n = fbm(vec2(x * freq + seed, seed * 1.7));
+  float plateau = smoothstep(0.36, 0.64, n);
+  float steps = floor(plateau * 3.0 + 0.5) / 3.0;
+  float h = mix(plateau, steps, 0.28);
+  float rough = fbm(vec2(x * freq * 9.0 + seed * 3.0, seed)) - 0.5;
+  return base + amp * h + amp * 0.08 * rough;
+}
+void main() {
+  A = R.x / R.y;
+  vec2 q = gl_FragCoord.xy / R.y;
+  vec3 c = sky(q);
+  vec3 haze = hex(0xf0a978);
+  float bases[4] = float[](0.4, 0.3, 0.18, 0.03);
+  float amps[4] = float[](0.09, 0.13, 0.17, 0.12);
+  float freqs[4] = float[](1.0, 1.45, 1.9, 2.5);
+  vec3 lit[4] = vec3[](hex(0xf0a172), hex(0xe58553), hex(0xc05a32), hex(0x7f3219));
+  vec3 rock[4] = vec3[](hex(0xc97853), hex(0xae4f2d), hex(0x82321c), hex(0x4c1d11));
+  vec3 dark[4] = vec3[](hex(0xa35e44), hex(0x74301b), hex(0x4a1a10), hex(0x2a120a));
+  float hazes[4] = float[](0.5, 0.24, 0.08, 0.0);
+  for (int i = 0; i < 4; i++) {
+    float sd = float(i) * 7.3 + S;
+    float r = ridge(q.x, bases[i], amps[i], freqs[i], sd);
+    if (q.y < r) {
+      float depth = r - q.y;
+      // the cliff's side: up-slopes face the light from the left, down-slopes are in shade
+      float e = 0.004;
+      float slope = (ridge(q.x + e, bases[i], amps[i], freqs[i], sd) - ridge(q.x - e, bases[i], amps[i], freqs[i], sd)) / (2.0 * e);
+      float side = clamp(slope * 0.9, -1.0, 1.0);
+      float wall = exp(-depth * 4.5);
+      vec3 col = mix(rock[i], side > 0.0 ? lit[i] : dark[i], abs(side) * wall);
+      // eroded walls: vertical streaks; strata: level bands
+      float streak = fbm(vec2(q.x * 46.0 + sd, q.y * 2.2));
+      col *= mix(0.84, 1.1, streak);
+      float strata = sin((q.y + 0.012 * fbm(q * vec2(4.0, 22.0) + sd)) * 150.0 + sd);
+      col *= 1.0 + 0.045 * strata * (1.0 - hazes[i]);
+      // patches the light finds
+      float face = fbm(q * vec2(5.0, 2.6) + sd * 0.7);
+      col = mix(col * 0.82, col * 1.12, smoothstep(0.36, 0.7, face));
+      // the warm rim the low sun leaves along each ridge
+      col = mix(col, hex(0xffc283), 0.72 * exp(-depth * 60.0) * (1.0 - float(i) * 0.2));
+      // darker toward its foot, hazier the farther it is
+      col *= mix(1.0, 0.7, smoothstep(0.0, 0.24, depth));
+      col = mix(col, haze, hazes[i]);
+      c = col;
+    }
+  }
+  outColor = vec4(c, 1.0);
+}`
+
+  // anisotropic Kuwahara: 8 sectors of an ellipse laid along the stroke; the mean of each sector, weighted towards the
+  // calmest, so areas flatten into paint and edges stay
+  const FS_KUW =
+    COMMON +
+    `
+uniform sampler2D T;
+void main() {
+  vec2 q = gl_FragCoord.xy / R.y;
+  float ang = strokeAngle(q);
+  vec2 dir = vec2(cos(ang), sin(ang));
+  vec2 nrm = vec2(-dir.y, dir.x);
+  float rad = 7.0 + 4.0 * vnoise(q * 30.0);
+  vec3 m[8]; vec3 s2[8]; float n[8];
+  for (int k = 0; k < 8; k++) { m[k] = vec3(0.0); s2[k] = vec3(0.0); n[k] = 0.0; }
+  for (int j = 0; j < 3; j++) {
+    float rr = rad * (float(j) + 1.0) / 3.0;
+    for (int a = 0; a < 16; a++) {
+      float th = (float(a) + 0.5) / 16.0 * 6.2831853;
+      vec2 o = (dir * cos(th) * 1.7 + nrm * sin(th) * 0.65) * rr;
+      vec3 c = texture(T, (gl_FragCoord.xy + o) / R).rgb;
+      int k = a / 2;
+      m[k] += c; s2[k] += c * c; n[k] += 1.0;
+    }
+  }
+  vec3 centre = texture(T, gl_FragCoord.xy / R).rgb;
+  vec3 acc = vec3(0.0); float wsum = 0.0;
+  for (int k = 0; k < 8; k++) {
+    vec3 mu = (m[k] + centre) / (n[k] + 1.0);
+    vec3 v = abs((s2[k] + centre * centre) / (n[k] + 1.0) - mu * mu);
+    float sigma = (v.r + v.g + v.b) * 255.0;
+    float w = 1.0 / (1.0 + pow(sigma, 3.0));
+    acc += mu * w; wsum += w;
+  }
+  outColor = vec4(acc / wsum, 1.0);
+}`
+
+  // the brush: smear along the stroke, each dab its own shade, bristles, canvas, grain, a vignette
+  const FS_BRUSH =
+    COMMON +
+    `
+uniform sampler2D T;
+void main() {
+  vec2 q = gl_FragCoord.xy / R.y;
+  float ang = strokeAngle(q);
+  vec2 dir = vec2(cos(ang), sin(ang));
+  vec2 sq = vec2(dot(q, dir), dot(q, vec2(-dir.y, dir.x)));
+  // dabs laid like bricks along the strokes
+  float jit = vnoise(vec2(sq.x * 9.0, sq.y * 64.0) + S * 10.0) - 0.5;
+  float L = (14.0 + 20.0 * vnoise(vec2(sq.x * 6.0, sq.y * 40.0) + 3.0)) / R.y;
+  vec3 acc = vec3(0.0); float wsum = 0.0;
+  for (int i = -7; i <= 7; i++) {
+    float t = float(i) / 7.0;
+    float w = exp(-t * t * 2.2);
+    acc += texture(T, (gl_FragCoord.xy / R.y + dir * t * L) * R.y / R).rgb * w;
+    wsum += w;
+  }
+  vec3 c = acc / wsum;
+  c *= 1.0 + jit * 0.08;
+  c = mix(c, c * vec3(1.03, 0.99, 0.95), clamp(jit * 2.0, 0.0, 1.0) * 0.5);
+  // the dab's body: a little fuller in its middle, thinner at its edges
+  // bristles: fine lines along the stroke
+  float br = vnoise(vec2(sq.x * 9.0, sq.y * 520.0));
+  c *= 1.0 + (br - 0.5) * 0.06;
+  // canvas tooth and grain
+  float weave = sin(gl_FragCoord.x * 1.85) * sin(gl_FragCoord.y * 1.85);
+  c *= 1.0 + weave * 0.01;
+  c += (h1(gl_FragCoord.xy + S) - 0.5) * 0.024;
+  vec2 uv = gl_FragCoord.xy / R;
+  float v = smoothstep(1.2, 0.35, length((uv - vec2(0.5, 0.58)) * vec2(1.0, 1.2)));
+  c *= mix(0.74, 1.0, v);
+  c *= mix(0.82, 1.0, smoothstep(0.0, 0.26, uv.y));
+  outColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+}`
+
+  /** Paint it at W×H, then return the sharp picture and a small blurred copy (data URLs). */
+  window.bake = async (W = 2560, H = 1600, seed = 0.37) => {
+    const canvas = document.getElementById("c")
+    canvas.width = W
+    canvas.height = H
+    const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true, antialias: false })
+    if (!gl) throw new Error("no WebGL2")
+    const sh = (type, src) => {
+      const s = gl.createShader(type)
+      gl.shaderSource(s, src)
+      gl.compileShader(s)
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s))
+      return s
+    }
+    const program = (fs) => {
+      const p = gl.createProgram()
+      gl.attachShader(p, sh(gl.VERTEX_SHADER, VS))
+      gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs))
+      gl.linkProgram(p)
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p))
+      return p
+    }
+    // half floats between the passes: 8 bits would band the sky's gradients, and the brush would bend the bands into
+    // contour lines
+    const float = !!gl.getExtension("EXT_color_buffer_float")
+    const buf = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+    const target = () => {
+      const tex = gl.createTexture()
+      gl.bindTexture(gl.TEXTURE_2D, tex)
+      if (float) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, W, H, 0, gl.RGBA, gl.HALF_FLOAT, null)
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      const fb = gl.createFramebuffer()
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+      return { tex, fb }
+    }
+    const pass = async (prog, into, from) => {
+      gl.useProgram(prog)
+      const loc = gl.getAttribLocation(prog, "a")
+      gl.enableVertexAttribArray(loc)
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+      gl.uniform2f(gl.getUniformLocation(prog, "R"), W, H)
+      gl.uniform1f(gl.getUniformLocation(prog, "S"), seed)
+      if (from) {
+        gl.activeTexture(gl.TEXTURE0)
+        gl.bindTexture(gl.TEXTURE_2D, from.tex)
+        gl.uniform1i(gl.getUniformLocation(prog, "T"), 0)
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, into ? into.fb : null)
+      gl.viewport(0, 0, W, H)
+      gl.enable(gl.SCISSOR_TEST)
+      for (let y = 0; y < H; y += 160) {
+        gl.scissor(0, y, W, Math.min(160, H - y))
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+        gl.finish()
+        await new Promise((r) => setTimeout(r, 0))
+      }
+      gl.disable(gl.SCISSOR_TEST)
+    }
+    const t0 = performance.now()
+    const scene = target()
+    const kuw = target()
+    await pass(program(FS_SCENE), scene)
+    await pass(program(FS_KUW), kuw, scene)
+    await pass(program(FS_BRUSH), null, kuw)
+    const ms = Math.round(performance.now() - t0)
+    const sharp = canvas.toDataURL("image/webp", 0.86)
+    // the soft copy: small and blurred (shown big, under a tint, so its size doesn't show)
+    const s = document.createElement("canvas")
+    s.width = 640
+    s.height = 400
+    const x = s.getContext("2d")
+    x.filter = "blur(9px) saturate(1.08)"
+    x.drawImage(canvas, -24, -24, 640 + 48, 400 + 48)
+    const soft = s.toDataURL("image/webp", 0.86)
+    return { sharp, soft, ms }
+  }
+</script>

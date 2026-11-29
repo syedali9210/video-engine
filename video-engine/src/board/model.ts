@@ -9,7 +9,7 @@ import { reframe, type Focus } from "../studio/formats"
 import { LIBRARY } from "../studio/library"
 import FOCUS from "../studio/lib/focus.json"
 import { flowOf } from "../studio/FlowTools"
-import { scene as newScene, sceneLabel, uid, type Comp, type ComponentLayer, type Scene, type TextLayer } from "../studio/comp"
+import { scene as newScene, sceneLabel, starts, uid, type Comp, type ComponentLayer, type Scene, type TextLayer } from "../studio/comp"
 import { SIZES } from "../studio/config"
 import type { Flow } from "../studio/flow"
 
@@ -24,16 +24,40 @@ export type BoardFrame = {
   comp: Comp
   /** where it came from: a template's id, "blank", "media", "copy" or "combined" */
   from?: string
+  /** when it was last changed (ISO), for Home's "edited … ago" */
+  at?: string
+  /** the project it's in (none: it's in Drafts) */
+  project?: string
 }
+/** A project: a folder of videos with a canvas of its own, the way a design tool keeps its files. Videos in no project
+    are Drafts. `view`: where its canvas was looking. */
+export type Project = { id: string; name: string; at?: string; view?: View }
+/** where a video lives: a project's id, or Drafts */
+export type Scope = string | null
+export const scopeOf = (f: BoardFrame): Scope => f.project ?? null
 /** An effect: which one, its settings, and the video it was added to (its layer is listed there, linked or not;
     linked, it's listed with every video it's linked into). `x`, `y`: where it sat on the board (kept, unused). */
-export type FxNode = { id: string; fx: string; params: Record<string, unknown>; x: number; y: number; home?: string }
+export type FxNode = {
+  id: string
+  fx: string
+  params: Record<string, unknown>
+  x: number
+  y: number
+  home?: string
+  /** turned off (its eye): its links kept, nothing it changes is on until it's turned on again */
+  off?: boolean
+  /** locked: its settings, links and place can't be changed until it's unlocked */
+  locked?: boolean
+}
+/** An effect's settings saved under a name (the effects menu's "Save preset"), offered in its properties. */
+export type Preset = { id: string; fx: string; name: string; params: Record<string, unknown> }
 /** What an effect is wired into: a title, a generated film's words, or the whole video. */
 export type Target = { kind: "text"; frame: string; scene: string; layer: string } | { kind: "words"; frame: string; scene: string } | { kind: "video"; frame: string }
 /** A wire: an effect into a target. `was` keeps what the target had before the effect, so pulling the wire puts it back. */
 export type Link = { id: string; node: string; to: Target; was?: unknown }
 export type View = { x: number; y: number; z: number }
-export type Board = { v: 1; frames: BoardFrame[]; nodes: FxNode[]; links: Link[]; view: View }
+/** `locks`: title rows locked against changes (their row ids, rowId) */
+export type Board = { v: 1; frames: BoardFrame[]; nodes: FxNode[]; links: Link[]; view: View; presets?: Preset[]; locks?: string[]; projects?: Project[] }
 
 export const EMPTY: Board = { v: 1, frames: [], nodes: [], links: [], view: { x: 120, y: 120, z: 0.75 } }
 
@@ -64,7 +88,7 @@ const GAP = 96
 /* ---------------- frames ---------------- */
 
 export function frameOf(comp: Comp, name: string, at: { x: number; y: number }, from?: string): BoardFrame {
-  return { id: uid(), name, x: at.x, y: at.y, w: widthFor(comp), comp, from }
+  return { id: uid(), name, x: at.x, y: at.y, w: widthFor(comp), comp, from, at: new Date().toISOString() }
 }
 
 /** A video made of one picture or video of yours, filling the frame. */
@@ -93,7 +117,15 @@ export function mediaComp(src: string, file: string, aspect: number, size: strin
 export const sizeForAspect = (a: number) => (a > 1.5 ? "16x9" : a > 1.15 ? "4x3" : a > 0.9 ? "1x1" : a > 0.7 ? "4x5" : "9x16")
 
 /** A copy of a video, with every one of its ids kept (a frame's ids only need to be its own). */
-export const copyFrame = (f: BoardFrame, at: { x: number; y: number }): BoardFrame => ({ ...f, id: uid(), name: f.name.endsWith(" copy") ? f.name : `${f.name} copy`, x: at.x, y: at.y, from: "copy" })
+export const copyFrame = (f: BoardFrame, at: { x: number; y: number }): BoardFrame => ({ ...f, id: uid(), name: f.name.endsWith(" copy") ? f.name : `${f.name} copy`, x: at.x, y: at.y, from: "copy", at: new Date().toISOString() })
+
+/** Each scene of a video as a video of its own (the canvas plays a picked scene by itself), made once per version. */
+const SUBS = new WeakMap<Comp, Comp[]>()
+export function sceneComps(c: Comp): Comp[] {
+  let hit = SUBS.get(c)
+  if (!hit) SUBS.set(c, (hit = c.scenes.map((s) => ({ ...c, scenes: [s], voice: undefined }))))
+  return hit
+}
 
 /* ---------------- combining ---------------- */
 
@@ -148,7 +180,8 @@ function partOf(l: ComponentLayer, part: string): ComponentLayer {
 /* ---------------- what an effect can be wired into ---------------- */
 
 export type SocketKind = Target["kind"]
-export type Socket = { key: string; target: Target; label: string; sub: string; scene: number }
+/** `span`: when it's on, seconds into its video (its scene's, for a title; all of it, for the whole video) */
+export type Socket = { key: string; target: Target; label: string; sub: string; scene: number; span: [number, number]; hidden?: boolean }
 
 const flowCache = new WeakMap<Comp, Map<string, { f: Flow; j: number } | null>>()
 /** a scene's generated film and which of its scenes it shows, once per composition */
@@ -168,13 +201,17 @@ const socketCache = new WeakMap<BoardFrame, Socket[]>()
 export function sockets(f: BoardFrame): Socket[] {
   const hit = socketCache.get(f)
   if (hit) return hit
-  const out: Socket[] = [{ key: "video", target: { kind: "video", frame: f.id }, label: "Whole video", sub: `${f.comp.scenes.length} ${f.comp.scenes.length === 1 ? "scene" : "scenes"}`, scene: -1 }]
+  const at = starts(f.comp)
+  const L = at.length ? at[at.length - 1] + f.comp.scenes[f.comp.scenes.length - 1].duration : 0
+  const out: Socket[] = [{ key: "video", target: { kind: "video", frame: f.id }, label: "Whole video", sub: `${f.comp.scenes.length} ${f.comp.scenes.length === 1 ? "scene" : "scenes"}`, scene: -1, span: [0, L] }]
   f.comp.scenes.forEach((s, i) => {
+    const span: [number, number] = [at[i], at[i] + s.duration]
+    // (a hidden title keeps its row, so its eye can bring it back)
     for (const l of s.layers)
-      if (l.kind === "text" && !l.hidden && l.text.trim()) out.push({ key: `t:${s.id}:${l.id}`, target: { kind: "text", frame: f.id, scene: s.id, layer: l.id }, label: oneLine(l.text), sub: `Scene ${i + 1}`, scene: i })
+      if (l.kind === "text" && l.text.trim()) out.push({ key: `t:${s.id}:${l.id}`, target: { kind: "text", frame: f.id, scene: s.id, layer: l.id }, label: oneLine(l.text), sub: `Scene ${i + 1}`, scene: i, span, ...(l.hidden ? { hidden: true } : {}) })
     const o = flowAt(f.comp, s)
     const fs = o?.f.scenes[o.j]
-    if (fs?.kind === "words" && fs.text.trim()) out.push({ key: `w:${s.id}`, target: { kind: "words", frame: f.id, scene: s.id }, label: oneLine(fs.text), sub: `Scene ${i + 1} · generated`, scene: i })
+    if (fs?.kind === "words" && fs.text.trim()) out.push({ key: `w:${s.id}`, target: { kind: "words", frame: f.id, scene: s.id }, label: oneLine(fs.text), sub: `Scene ${i + 1} · generated`, scene: i, span, ...(o?.f.style?.fx?.[o.j]?.hidden ? { hidden: true } : {}) })
   })
   socketCache.set(f, out)
   return out
@@ -230,7 +267,12 @@ export function boardOf(raw: unknown): Board | null {
   if (r.v !== 1 || !Array.isArray(r.frames)) return null
   const frames = r.frames.filter((f): f is BoardFrame => !!f && typeof f === "object" && typeof f.id === "string" && !!f.comp && Array.isArray(f.comp.scenes) && f.comp.scenes.length > 0).map((f) => ({ ...f, x: Number(f.x) || 0, y: Number(f.y) || 0, w: Math.max(120, Number(f.w) || widthFor(f.comp)), name: String(f.name ?? "Video") }))
   const nodes = (Array.isArray(r.nodes) ? r.nodes : []).filter((n): n is FxNode => !!n && typeof n.id === "string" && typeof n.fx === "string")
-  const b: Board = { v: 1, frames, nodes, links: [], view: r.view && Number.isFinite(r.view.z) ? r.view : EMPTY.view }
+  const presets = (Array.isArray(r.presets) ? r.presets : []).filter((x): x is Preset => !!x && typeof x.id === "string" && typeof x.fx === "string" && typeof x.name === "string" && !!x.params && typeof x.params === "object")
+  const locks = (Array.isArray(r.locks) ? r.locks : []).filter((x): x is string => typeof x === "string")
+  const projects = (Array.isArray(r.projects) ? r.projects : []).filter((x): x is Project => !!x && typeof x.id === "string" && typeof x.name === "string")
+  // a video in a project that's gone is back in Drafts
+  for (const f of frames) if (f.project && !projects.some((x) => x.id === f.project)) delete f.project
+  const b: Board = { v: 1, frames, nodes, links: [], view: r.view && Number.isFinite(r.view.z) ? r.view : EMPTY.view, ...(presets.length ? { presets } : {}), ...(locks.length ? { locks } : {}), ...(projects.length ? { projects } : {}) }
   b.links = (Array.isArray(r.links) ? r.links : []).filter((l): l is Link => !!l && typeof l.id === "string" && nodes.some((n) => n.id === l.node) && !!l.to && alive(b, l.to))
   return b
 }

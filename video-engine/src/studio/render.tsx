@@ -93,7 +93,7 @@ async function settle(el: HTMLIFrameElement, at = -1) {
   // a film's baked parts (kit.tsx Baked) start drawing as it mounts, on the real clock: let it mount, then wait for them
   where = `drawing ${el.title}`
   await step(el, 34)
-  for (let i = 0; i < 400 && el.isConnected && doc.documentElement.dataset.baking; i++) await sleep(25)
+  for (let i = 0; i < 400 && el.isConnected && (doc.documentElement.dataset.baking || doc.documentElement.dataset.fonts); i++) await sleep(25)
   if (el.isConnected) base.set(el, w.__now!() - (at >= 0 ? cfg.preroll + at * 1000 : 0))
 }
 
@@ -165,8 +165,10 @@ window.__studio = {
         .filter((el) => showing(el, cfg.start + join))
         .map((el) => settle(el, join ? cfg.start + join : -1)),
     )
-    // the brand's type, before the first frame (its stylesheet goes in with the view)
+    // the brand's type, before the first frame (its stylesheet goes in with the view), and the library faces its titles
+    // are set in (fonts.ts: the view loads them, marking the page while they load)
     for (const f of [cfg.comp.brand?.font, cfg.comp.brand?.display].filter(Boolean)) await document.fonts.load(`600 32px "${f}"`).catch(() => {})
+    for (let i = 0; i < 320 && document.documentElement.dataset.fonts; i++) await sleep(25)
     await document.fonts.ready
     await Promise.all([...document.images].map((img) => img.complete || new Promise((r) => (img.onload = img.onerror = r))))
     await Promise.all(

@@ -263,3 +263,33 @@
   --tip-fg: var(--text-1);
   --veil: var(--bg-app);
 }
+
+/* The one action colour (round 47), warm, from Home's painting: primary buttons (Make the film, Export, Use this
+   template), AI's marks and the active layer, everywhere in the app. Blue stays for what's picked on the canvas. */
+:root {
+  --act: #e5672a;
+  --act-hover: #ee7434;
+  --act-ink: #fff8f2;
+  --act-soft: rgb(229 103 42 / 0.12);
+  --act-soft-2: rgb(229 103 42 / 0.2);
+  --act-text: #b4501d;
+}
+.dark {
+  --act: #ee7130;
+  --act-hover: #f47f40;
+  --act-soft: rgb(238 113 48 / 0.16);
+  --act-soft-2: rgb(238 113 48 / 0.26);
+  --act-text: #ffa274;
+}
+
+/* Hairlines and the quiet fill of a pick (round 47): the same everywhere, Home, the canvas, dialogs. */
+:root {
+  --line: rgb(16 16 20 / 0.1);
+  --line-2: rgb(16 16 20 / 0.2);
+  --pill: rgb(20 20 24 / 0.06);
+}
+.dark {
+  --line: rgb(255 255 255 / 0.1);
+  --line-2: rgb(255 255 255 / 0.2);
+  --pill: rgb(255 255 255 / 0.075);
+}

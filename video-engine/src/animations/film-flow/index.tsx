@@ -13,6 +13,24 @@ import { params as unfoldDefaults } from "../film-unfold/params";
 import { DEMO } from "./demo";
 import { ElView, GroundView, H0, W0, buildClock, panelParams } from "./elements";
 import { params as defaults, type Params } from "./params";
+import { steppedTime, type TextFx } from "../../studio/textfx";
+import { TextFxDefs } from "../../studio/TextFxDefs";
+import { ensureFont } from "../../studio/fonts";
+
+/** the library faces the film's words are set in (fonts.ts), loaded once each; drawn again when they're in, so a
+    title's width is measured in its own face */
+function useFaces(families: string[]) {
+  const [, set] = useState(0);
+  const key = families.join("|");
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    Promise.all(key.split("|").map((f) => ensureFont(f))).then(() => live && set((n) => n + 1));
+    return () => {
+      live = false;
+    };
+  }, [key]);
+}
 
 /** a panel's measuring (the product's own panel is fetched and laid out off the frame), told to the film */
 function PanelProbe({ e, accent, onState }: { e: El; accent: string; onState: (id: string, s: PanelState) => void }) {
@@ -52,6 +70,7 @@ export default function FlowFilm({ p = defaults }: { p?: Params }) {
     }
   }, [p.spec]);
   const g = useMemo(() => compose(flow), [flow]);
+  useFaces(useMemo(() => [...new Set(g.els.map((e) => e.c?.family).filter((x): x is string => typeof x === "string"))], [g]));
   const t = useClock(g.dur);
   const tr = useMemo(() => new Map<string, Tracks>(g.els.map((e) => [e.id, tracks(e)])), [g]);
   const [panels, setPanels] = useState<Record<string, PanelState>>({});
@@ -106,6 +125,7 @@ export default function FlowFilm({ p = defaults }: { p?: Params }) {
   return (
     <div ref={box} style={{ position: "absolute", inset: 0 }}>
     <Stage background="#000" w={world.w} h={world.h}>
+      <TextFxDefs />
       <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden>
         <defs>
           {/* an ink bleed's edge: the disc's rim pushed about by turbulence */}
@@ -147,7 +167,7 @@ export default function FlowFilm({ p = defaults }: { p?: Params }) {
           {live
             .filter((e) => !e.screen)
             .map((e) => (
-              <ElView key={e.id} e={e} p={sample(tr.get(e.id)!, t)} t={t} mb={mbOf(e)} accent={g.accent} panel={panels[e.id]} panelP={pp[e.id]} zHand={v.z} />
+              <ElView key={e.id} e={e} p={sample(tr.get(e.id)!, steppedTime(t, e.c?.fx as TextFx | undefined))} t={t} mb={mbOf(e)} accent={g.accent} panel={panels[e.id]} panelP={pp[e.id]} zHand={v.z} />
             ))}
         </div>
       </div>

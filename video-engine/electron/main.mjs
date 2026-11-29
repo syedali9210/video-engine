@@ -154,7 +154,7 @@ function menu() {
     {
       label: "File",
       submenu: [
-        { label: "New Video…", accelerator: "CmdOrCtrl+N", click: send("new-video") },
+        { label: "New Project", accelerator: "CmdOrCtrl+N", click: send("new-video") },
         { label: "New Blank Video", accelerator: "CmdOrCtrl+Shift+N", click: send("new-blank") },
         { label: "Let the Artist Direct…", click: send("artist") },
         { type: "separator" },
@@ -187,8 +187,8 @@ function menu() {
       submenu: [
         { label: "Home", accelerator: "CmdOrCtrl+1", click: send("view-home") },
         { label: "Canvas", accelerator: "CmdOrCtrl+2", click: send("view-canvas") },
-        { label: "Timeline Editor", accelerator: "CmdOrCtrl+3", click: send("view-editor") },
-        { label: "Brand Kit", accelerator: "CmdOrCtrl+4", click: send("view-kit") },
+        { label: "Brand Kit", accelerator: "CmdOrCtrl+3", click: send("view-kit") },
+        { label: "Toggle Sidebar", accelerator: "CmdOrCtrl+\\", click: send("sidebar") },
         { type: "separator" },
         { label: "Zoom In", accelerator: "CmdOrCtrl+=", click: send("zoom-in") },
         { label: "Zoom Out", accelerator: "CmdOrCtrl+-", click: send("zoom-out") },

@@ -4,7 +4,7 @@ import { Check, GearSix, House, Plus, SquaresFour, Timer, BookOpen, ChatCircle, 
 import { ANIMS, byId, htmlUrl, withDefaults, type AnimMeta, type Values } from "./registry";
 import { DEVICES, type Device, type DeviceId, type Posture } from "./devices";
 import Inspector from "./Inspector";
-import { Dialog, IconButton, Kbd, MenuItem, Popover, Segmented, Sheet, Switch, Tip, closePopover, useMedia } from "./ui";
+import { Dialog, IconButton, Kbd, MenuItem, Popover, Sheet, Switch, Tip, closePopover, useMedia } from "./ui";
 import { VoicePanel } from "./studio/VoicePanel";
 import { Versions, keepHistory, keptHistory } from "./studio/Versions";
 import { lookLayer } from "./studio/story";
@@ -21,14 +21,15 @@ import { Back, InBar, Sidebar, type Space } from "./shell";
 import { RenderCard } from "./RenderCard";
 import { Loading } from "./Thinking";
 import { barrelRoll, burstAt, rain, useKonami } from "./fun";
-import { Home } from "./Home";
+import { Home, openHomePage, type PromptOut } from "./Home";
+import { queuePrompt } from "./studio/Chat";
 import { Palette, type PaletteItem } from "./Palette";
 import { OpenSettings } from "./States";
 import { SPACES } from "./shell";
 import { SIZES, type RenderConfig } from "./studio/config";
 import { serverMedia, submitJob, useExport, type ExportKind } from "./studio/export";
 import { brandFrom } from "./studio/brand";
-import { BrandDialog, StudioExport, StudioInspector, inspectorIcon, inspectorTitle } from "./studio/Studio";
+import { BrandDialog, ExportPop, StudioExport, StudioInspector, inspectorIcon, inspectorTitle } from "./studio/Studio";
 import { AnimPicker, BG, TemplateDialog } from "./studio/Layers";
 import { AddDrawer, DRAWER_IDS, Drawer, EditorRail, ElementsDrawer, MediaDrawer, TemplatesDrawer, TextDrawer, TransitionsDrawer, uploadToLibrary, type DrawerId, type TextStyle } from "./studio/Drawers";
 import { ChatPanel } from "./studio/Chat";
@@ -57,11 +58,12 @@ import { direct } from "./studio/director";
 import type { Sel } from "./studio/Stage";
 import type { FrameSpec, Resolve, ScreenSpec } from "./studio/view";
 import { useBoard } from "./board/store";
-import { EMPTY, frameOf, placeFor, widthFor } from "./board/model";
-import { addFrames, putComp } from "./board/ops";
+import { EMPTY, frameOf, mediaComp, placeFor, scopeOf, sizeForAspect, widthFor } from "./board/model";
+import { addFrames, addProject, deleteProject, duplicate as duplicateFrames, editFrame, moveTo, putComp, remove as removeFromBoard, renameProject } from "./board/ops";
+import { scoped } from "./board/scope";
 import { CanvasWorkspace } from "./board/Workspace";
 import "./board/board.css";
-import { TitleBar, type Place } from "./TitleBar";
+import { TitleBar, type BarTab } from "./TitleBar";
 import { onCommand } from "./desktop";
 
 // the 3D stage brings three.js, so it loads the first time the studio opens
@@ -332,6 +334,8 @@ export default function App() {
   };
   // a video to show as the canvas opens (just made, or picked on Home)
   const [canvasFocus, setCanvasFocus] = useState<{ id: string; n: number } | undefined>();
+  // the project whose page Home shows (new videos made there go into it)
+  const homeScope = useRef<string | null>(null);
   const [barMid, setBarMid] = useState<HTMLDivElement | null>(null);
   const [picker, setPicker] = useState<{ title: string; then: (id: string) => void } | null>(null);
   const [templates, setTemplates] = useState(false);
@@ -360,9 +364,23 @@ export default function App() {
     // the engine's workshop (the Lab) is for building the engine, on this machine: opened with ?lab, never in the nav
     if (LAB && new URLSearchParams(location.search).has("lab")) return "lab";
     const s = store.get<string>("space", "home");
-    return (SPACES.some((x) => x.id === s) || s === "work" || s === "canvas" ? s : "home") as Space | "work" | "canvas";
+    // the editor screen left the app (removal.md, round 44): a window that was in it opens on the canvas
+    if (s === "work") return "canvas";
+    return (SPACES.some((x) => x.id === s) || s === "canvas" ? s : "home") as Space | "work" | "canvas";
   });
   useEffect(() => store.set("space", space), [space]);
+  // the canvases open as tabs (Drafts' and each project's), the one in front, and the sidebar (Home's, the canvas's)
+  const [tabs, setTabs] = useState<string[]>(() => {
+    const t = store.get<string[]>("tabs", []);
+    return t.length || store.get<string>("space", "home") !== "canvas" ? t : ["drafts"];
+  });
+  const [scopeKey, setScopeKey] = useState<string>(() => store.get("scope", "drafts"));
+  useEffect(() => store.set("tabs", tabs), [tabs]);
+  useEffect(() => store.set("scope", scopeKey), [scopeKey]);
+  const [side, setSide] = useState<{ home: boolean; canvas: boolean }>(() => store.get("side", { home: true, canvas: true }));
+  useEffect(() => store.set("side", side), [side]);
+  const spaceRef = useRef(space);
+  spaceRef.current = space;
   // the products opened lately, newest first: the product menu's way to switch back
   const [recentAnims, setRecentAnims] = useState<string[]>(() => store.get("recentAnims", []));
   useEffect(() => {
@@ -432,7 +450,10 @@ export default function App() {
   const phone = useMedia("(max-width: 767.98px) and (orientation: portrait)");
   const short = useMedia("(max-height: 560px)");
   // a tablet held upright: the stage gets the full width, and a panel under it holds the properties or the library
-  const tablet = useMedia("(min-width: 768px) and (max-width: 1119.98px) and (orientation: portrait)");
+  // a tablet-shaped window used to get the timeline editor's own layout; every video is edited on the canvas now
+  // (removal.md, round 44), so it gets the canvas like any other window
+  const tabletShape = useMedia("(min-width: 768px) and (max-width: 1119.98px) and (orientation: portrait)");
+  const tablet = tabletShape && false;
   const [panelOpen, setPanelOpen] = useState(() => store.get("panelOpen", true));
   // a roomy window: the Studio's drawer sits beside the stage (on a narrower one, over it)
   const roomy = useMedia("(min-width: 1280px)");
@@ -479,7 +500,8 @@ export default function App() {
       }
       if ((e.ctrlKey || e.metaKey) && e.key === "\\") {
         e.preventDefault();
-        setSideCollapsed((c) => !(c ?? false));
+        const on = spaceRef.current === "canvas" ? "canvas" : "home";
+        setSide((x) => ({ ...x, [on]: !x[on] }));
       }
     };
     addEventListener("keydown", k);
@@ -517,8 +539,8 @@ export default function App() {
     return () => clearTimeout(t);
   }, [undo]);
   useEffect(() => {
-    document.title = `${space === "work" ? (canvasOn ? "Canvas" : "Studio") : space === "canvas" ? "Canvas" : (SPACES.find((x) => x.id === space)?.name ?? "Home")} · Video Engine`;
-  }, [canvasOn, space]);
+    document.title = `${space === "work" ? (canvasOn ? "Canvas" : "Studio") : space === "canvas" ? (scopeKey === "drafts" ? "Drafts" : (board.board.projects?.find((x) => x.id === scopeKey)?.name ?? "Canvas")) : (SPACES.find((x) => x.id === space)?.name ?? "Home")} · Video Engine`;
+  }, [canvasOn, space, scopeKey, board.board.projects]); // eslint-disable-line react-hooks/exhaustive-deps
   // a studio export says how it went even after its popover has closed
   const xs = exporter.state;
   useEffect(() => {
@@ -716,10 +738,8 @@ export default function App() {
     }
   };
 
-  const toWork = (_to: "videos" = "videos") => {
-    setSpace("work");
-    setCanvas(false);
-  };
+  // (a version brought back from Search lands in the open video, on the canvas)
+  const toWork = (_to: "videos" = "videos") => edit("films");
   // your own work, found in plain words (server/search.ts): each opens where it lives
   const [productKey, setProductKey] = useState(0);
   const WORK = { kit: Package, version: ClockCounterClockwise, brief: PencilSimpleLine, proposal: Tray, reference: BookOpen, review: ChatCircle } as const;
@@ -1379,9 +1399,9 @@ export default function App() {
   // (the newest renderConfig, through a ref: the strip maker keeps one identity, so the timeline doesn't ask again)
   const renderNow = useRef(renderConfig);
   renderNow.current = renderConfig;
-  const filmstrip = useCallback(async (c: Comp, times: number[], ready?: (urls: (string | undefined)[]) => void) => {
+  const filmstrip = useCallback(async (c: Comp, times: number[], ready?: (urls: (string | undefined)[]) => void, px = 240) => {
     const size = SIZES.find((x) => x.id === c.size) ?? SIZES[0];
-    const k = 240 / Math.max(size.w, size.h);
+    const k = px / Math.max(size.w, size.h);
     const cfg = await renderNow.current("video", c);
     const r = await fetch("/__studio/jobs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ config: { ...cfg, start: 0, duration: total(c) }, kind: "strip", times, width: Math.round(size.w * k), height: Math.round(size.h * k), scale: 1, fps: 30 }) });
     if (!r.ok) throw new Error("The renderer isn't running");
@@ -1591,7 +1611,7 @@ export default function App() {
           </div>
         </div>
       )}
-      <div aria-live="polite" className={`pointer-events-none fixed inset-x-0 z-[80] flex justify-center px-4 ${phone ? "top-[calc(env(safe-area-inset-top)+68px)]" : space === "work" ? "bottom-[calc(env(safe-area-inset-bottom)+88px)]" : "bottom-6"}`}>
+      <div aria-live="polite" className={`pointer-events-none fixed inset-x-0 z-[80] flex justify-center px-4 ${phone ? "top-[calc(env(safe-area-inset-top)+68px)]" : space === "work" ? "bottom-[calc(env(safe-area-inset-bottom)+88px)]" : space === "canvas" ? "top-[58px]" : "bottom-6"}`}>
         {said && (
           <p key={said} className="toast pop-in">
             <span aria-hidden className="toast-icon">
@@ -1607,8 +1627,8 @@ export default function App() {
           onClose={() => setCardGone(exporter.state)}
           onRetry={() => void exportComp(lastExport.current.kind, lastExport.current.draft)}
           onOptions={() => {
-            if (space !== "work" || canvasOn) edit("films");
-            setTimeout(() => document.getElementById("export-pop")?.showPopover(), space === "work" && !canvasOn ? 0 : 450);
+            if (space !== "canvas") go("canvas");
+            setTimeout(() => document.getElementById("export-pop")?.showPopover(), space === "canvas" ? 0 : 450);
           }}
         />
       )}
@@ -1619,36 +1639,87 @@ export default function App() {
 
   /* ---------------- the places: Home, the Canvas, the video on its timeline, the Brand kit (the Lab by ?lab) ---------------- */
   const home: Space = "home";
-  const at: Place = space;
   // a place or an editor renders as a transition: what was pressed answers at once, and the new page is drawn in
   // slices the browser can paint between
+  // every video is edited on the canvas now (the timeline editor's screen left the app: removal.md, round 44): a way
+  // into the editor opens the canvas on that video
   const go = (to: Space | "canvas" | "work") =>
     startTransition(() => {
-      if (to === "work") ensureActive();
-      setSpace(to);
+      if (to === "work") {
+        const id = ensureActive();
+        setCanvasFocus({ id, n: Date.now() });
+        setSpace("canvas");
+      } else setSpace(to);
       setCanvas(false);
     });
-  // the film editor, on the video that's picked (one is made for it when there's none)
   const edit = (_to: "films" = "films") =>
     startTransition(() => {
-      ensureActive();
-      setSpace("work");
+      const id = ensureActive();
+      setCanvasFocus({ id, n: Date.now() });
+      setSpace("canvas");
       setCanvas(false);
     });
   /** A new video: a frame of its own on the canvas, picked (the editor's and Export's), then shown on the canvas or
       opened on its timeline. Nothing that was there before changes. */
-  const addVideo = (c: Comp, name: string, from: string, to: "canvas" | "work") => {
-    const f = frameOf(c, name, placeFor(board.now(), widthFor(c)), from);
+  const addVideo = (c: Comp, name: string, from: string, _to: "canvas" | "work", project: string | null = intoRef.current) => {
+    const there = board.now().frames.filter((x) => scopeOf(x) === project);
+    const f = { ...frameOf(c, name, placeFor(board.now(), widthFor(c), there), from), project: project ?? undefined };
     board.set((b) => addFrames(b, f));
     activate(f.id);
     store.set("made", true);
-    if (to === "work") edit("films");
-    else {
-      setCanvasFocus({ id: f.id, n: Date.now() });
-      go("canvas");
-    }
+    openScope(project ?? "drafts", f.id);
     return f.id;
   };
+  /* ---------- projects and their tabs ---------- */
+  // where a new video goes when nothing says: the project in front (its canvas, or its page on Home), else Drafts
+  const intoRef = useRef<string | null>(null);
+  intoRef.current = space === "canvas" ? (scopeKey === "drafts" ? null : scopeKey) : homeScope.current;
+  /** a canvas in front, as a tab (opened if it wasn't), looking at a video of it */
+  const openScope = (key: string, focusId?: string) => {
+    setTabs((t) => (t.includes(key) ? t : [...t, key]));
+    setScopeKey(key);
+    setCanvasFocus(focusId ? { id: focusId, n: Date.now() } : undefined);
+    go("canvas");
+  };
+  /** a video opened: its project's canvas (or Drafts'), on it */
+  const openVideo = (id: string) => {
+    const f = board.now().frames.find((x) => x.id === id);
+    if (!f) return;
+    activate(id);
+    openScope(f.project ?? "drafts", id);
+  };
+  const closeTab = (key: string) => {
+    if (key === "kit") return go("home");
+    const i = tabs.indexOf(key);
+    const rest = tabs.filter((k) => k !== key);
+    setTabs(rest);
+    if (space === "canvas" && scopeKey === key) {
+      const next = rest[Math.min(i, rest.length - 1)];
+      if (next) setScopeKey(next);
+      else go("home");
+    }
+  };
+  /** a new project, empty (or holding the given videos), its canvas in front */
+  const newProject = (name?: string, videos?: string[]) => {
+    let id = "";
+    board.set((b) => {
+      const r = addProject(b, name);
+      id = r.id;
+      return videos?.length ? moveTo(r.board, new Set(videos), r.id) : r.board;
+    });
+    openScope(id);
+    return id;
+  };
+  // a project that's gone (deleted, or undone) closes its tab
+  const projectIds = (board.board.projects ?? []).map((x) => x.id).join("|");
+  useEffect(() => {
+    const ok = (k: string) => k === "drafts" || (board.board.projects ?? []).some((x) => x.id === k);
+    setTabs((t) => (t.every(ok) ? t : t.filter(ok)));
+    if (!ok(scopeKey)) {
+      setScopeKey("drafts");
+      if (space === "canvas") go("home");
+    }
+  }, [projectIds]); // eslint-disable-line react-hooks/exhaustive-deps
   /** a template's video for this product, its launch film's own words on its own layers (so every video on the canvas
       keeps its words, whatever the others say) */
   const makeTemplate = async (t: Template) => {
@@ -1656,20 +1727,59 @@ export default function App() {
     const c = film ? { ...made, scenes: made.scenes.map((sc) => ({ ...sc, layers: sc.layers.map((l) => (l.kind === "component" && l.anim === film.anim ? { ...l, values: { ...film.values, ...l.values } } : l)) })) } : made;
     return { comp: c, name: t.name };
   };
-  const templateVideo = async (t: Template, to: "canvas" | "work" = "canvas") => {
+  const templateVideo = async (t: Template, to: "canvas" | "work" = "canvas", project: string | null = intoRef.current, named?: string) => {
     const { comp: c, name } = await makeTemplate(t);
-    addVideo(c, name, t.id, to);
+    return addVideo(c, named ?? name, t.id, to, project);
   };
   // a blank video: one scene with a title to click and change, everything else added from the editor's panels
   const blankComp = (): Comp => {
     const first = newScene("Scene 1", [{ ...newText("Your title here", { x: 0.5, y: 0.5, w: 0.8 }, 7, 650, "rise"), font: "display" as const }], { duration: 4, transition: "cut" });
     return { ...defaultComp(shown, posture), size: comp.size === "16x9-4k" ? "16x9" : comp.size, fps: comp.fps, brand: comp.brand, scenes: [first] };
   };
-  const startBlank = () => {
+  const startBlank = (project: string | null = intoRef.current) => {
     const c = blankComp();
-    addVideo(c, "Blank video", "blank", "work");
+    addVideo(c, "Blank video", "blank", "work", project);
     setCsel({ scene: c.scenes[0].id, layer: c.scenes[0].layers[0].id });
   };
+  /** a new project, started empty: a blank video in it, its canvas in front */
+  const startProject = () => startBlank(newProject());
+  /** Home's chat box: a project named from the words, the pictures and videos added (each a video of its own), then a
+      film from the generator's Soft flow, the AI picked working on it from the first message (the canvas's chat takes
+      it: studio/Chat.tsx queuePrompt), with the codebase, if one was added, before it. */
+  const promptVideo = async (o: PromptOut) => {
+    const words = o.text.replace(/\s+/g, " ").trim();
+    const short = words.split(" ").slice(0, 6).join(" ").replace(/[.,;:!?…]+$/, "");
+    const name = short.length > 44 ? `${short.slice(0, 42).trim()}…` : short;
+    const title = name ? name[0].toUpperCase() + name.slice(1) : "Untitled project";
+    const project = newProject(title);
+    for (const file of o.files) {
+      try {
+        const m = await uploadToLibrary(file);
+        addVideo(mediaComp(m.url, m.name, m.aspect, sizeForAspect(m.aspect)), m.name, "media", "canvas", project);
+      } catch (e) {
+        say((e as Error).message);
+      }
+    }
+    const base = TEMPLATES.find((t) => t.id === "flow-soft") ?? TEMPLATES.find((t) => t.group === "motion");
+    if (!base) return;
+    const frame = await templateVideo(base, "canvas", project, title);
+    queuePrompt({
+      frame,
+      text: words,
+      context: o.codebase ? [o.codebase.digest] : [],
+      lead: `This film was just started from the generator's Soft flow for the brief below${o.codebase ? ", with the product's codebase above" : ""}. Make it this brief's film: its words in every scene (the product's real name, what it does, its features), its style and cuts, scenes added or taken out, its lengths. Then say in a sentence what you made.`,
+    });
+  };
+  // Settings, asked for from anywhere (the canvas's chat, the menu's ⌘,): Home's Settings page
+  const openSettings = (section?: string) => {
+    openHomePage({ kind: "settings", section });
+    go("home");
+  };
+  useEffect(() => {
+    const on = (e: Event) => openSettings((e as CustomEvent<string>).detail);
+    window.addEventListener("engine:settings", on);
+    return () => window.removeEventListener("engine:settings", on);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   // a web-player link for any video on the canvas (its frame plays it while pointed at), made once per video and theme
   const links = useRef(new WeakMap<Comp, Map<boolean, Promise<string>>>());
   const darkNow = useRef(dark);
@@ -1723,35 +1833,6 @@ export default function App() {
         }}
       >
         Blank video
-      </MenuItem>
-    </div>
-  );
-  // Settings: the theme, tips, shortcuts
-  const meMenu = (
-    <div className="w-[268px] p-1.5">
-      <div className="mx-1 mb-1 flex items-center justify-between rounded-lg px-1.5 py-1">
-        <span className="text-body text-fg-2">Theme</span>
-        <Segmented
-          size="sm"
-          label="Theme"
-          value={themePick}
-          onChange={(v) => pickTheme(v as "light" | "dark" | "auto")}
-          options={[
-            { value: "light", label: "Light" },
-            { value: "dark", label: "Dark" },
-            { value: "auto", label: "Auto" },
-          ]}
-        />
-      </div>
-      <div className="mx-1 flex items-center justify-between rounded-lg px-1.5 py-1.5">
-        <label htmlFor="me-tips" className="text-body text-fg-2">
-          Show tips in panels
-        </label>
-        <Switch id="me-tips" on={tips} onChange={setTips} />
-      </div>
-      <div className="mx-2 my-1.5 border-t" />
-      <MenuItem icon={Keyboard} onSelect={() => setHelp(true)}>
-        Keyboard shortcuts
       </MenuItem>
     </div>
   );
@@ -1953,9 +2034,7 @@ export default function App() {
           {exporter.state.phase === "working" ? (exporter.state.total > 1 ? `${Math.round((exporter.state.done / exporter.state.total) * 100)}%` : "Rendering…") : "Export"}
         </button>
       </Tip>
-      <Popover id="export-pop" align="end" label="Export">
-        {studioExport}
-      </Popover>
+      <ExportPop>{studioExport}</ExportPop>
     </>
   );
   // the inspector names what it's showing, beside its kind: the picked layer or scene
@@ -2076,9 +2155,7 @@ export default function App() {
           {exporter.state.phase === "working" ? (exporter.state.total > 1 ? `${Math.round((exporter.state.done / exporter.state.total) * 100)}%` : "Rendering…") : "Export"}
         </button>
       </Tip>
-      <Popover id="export-pop" align="end" label="Export">
-        {studioExport}
-      </Popover>
+      <ExportPop>{studioExport}</ExportPop>
     </>
   );
   // a page sits on a sheet under the bar; an editor and the canvas sit on the ground, their panels on it
@@ -2089,24 +2166,77 @@ export default function App() {
       </div>
     </div>
   );
+  // the canvas in front: its project's (or Drafts') videos only
+  const canvasStore = scoped(board, scopeKey === "drafts" ? null : scopeKey);
   const place =
     space === "home" ? (
       onSheet(
         <Home
           product={productName}
           accent={accents[0] ?? comp.brand?.accent}
-          film={studioComp}
-          live={resumeLink || undefined}
           still={anim.id}
-          made={board.board.frames.length > 0}
-          name={activeFrame?.name}
-          videos={board.board.frames.length}
-          onContinue={() => edit("films")}
-          onCanvas={() => {
-            if (activeFrame) setCanvasFocus({ id: activeFrame.id, n: Date.now() });
-            go("canvas");
+          videos={board.board.frames}
+          projects={board.board.projects ?? []}
+          side={side.home}
+          linkFor={linkFor}
+          onPage={(scope) => {
+            homeScope.current = scope;
           }}
-          onUse={(t) => void templateVideo(t, "canvas")}
+          onOpen={openVideo}
+          onOpenProject={(id) => openScope(id)}
+          onStartProject={startProject}
+          onNewProject={(name, videos) => {
+            let id = "";
+            board.set((b) => {
+              const r = addProject(b, name);
+              id = r.id;
+              return videos?.length ? moveTo(r.board, new Set(videos), r.id) : r.board;
+            });
+            return id;
+          }}
+          onRenameProject={(id, name) => board.set((b) => renameProject(b, id, name))}
+          onDeleteProject={(id) => {
+            const p = board.now().projects?.find((x) => x.id === id);
+            const n = board.now().frames.filter((f) => f.project === id).length;
+            board.set((b) => deleteProject(b, id));
+            say(n ? `“${p?.name ?? "The project"}” is deleted; its ${n === 1 ? "video is" : `${n} videos are`} in Drafts` : `“${p?.name ?? "The project"}” is deleted`);
+          }}
+          onMove={(id, to) => board.set((b) => moveTo(b, new Set([id]), to))}
+          onBlank={(project) => startBlank(project)}
+          onArtist={() => setArtistOpen(true)}
+          onImport={(files, project) =>
+            void (async () => {
+              for (const file of files) {
+                try {
+                  const m = await uploadToLibrary(file);
+                  addVideo(mediaComp(m.url, m.name, m.aspect, sizeForAspect(m.aspect)), m.name, "media", "canvas", project);
+                } catch (e) {
+                  say((e as Error).message);
+                }
+              }
+            })()
+          }
+          onUse={(t, project) => void templateVideo(t, "canvas", project)}
+          onPrompt={(o) => void promptVideo(o)}
+          theme={themePick}
+          onTheme={pickTheme}
+          tips={tips}
+          onTips={setTips}
+          onShortcuts={() => setHelp(true)}
+          onDuplicate={(id) => {
+            const src = board.now().frames.find((x) => x.id === id);
+            const r = duplicateFrames(board.now(), new Set([id]), 0, 0);
+            const at = placeFor(board.now(), 520, board.now().frames.filter((f) => src && scopeOf(f) === scopeOf(src)));
+            board.set(() => ({ ...r.board, frames: r.board.frames.map((f) => (r.ids.includes(f.id) ? { ...f, ...at, project: src?.project } : f)) }));
+          }}
+          onRename={(id, name) => board.set((b) => editFrame(b, id, (f) => ({ ...f, name })))}
+          onDelete={(id) => {
+            const f = board.now().frames.find((x) => x.id === id);
+            board.set((b) => removeFromBoard(b, new Set([id])));
+            say(`“${f?.name ?? "The video"}” is deleted`);
+          }}
+          kit={SPACES.some((x) => x.id === "product")}
+          onKit={() => go("product")}
         />,
       )
     ) : space === "product" ? (
@@ -2132,17 +2262,17 @@ export default function App() {
       )
     ) : space === "canvas" ? (
       <CanvasWorkspace
-        store={board}
+        key={scopeKey}
+        store={canvasStore}
+        left={side.canvas}
+        onLeft={(on) => setSide((x) => ({ ...x, canvas: on }))}
         product={productName}
         accent={accents[0] ?? comp.brand?.accent}
         still={anim.id}
         linkFor={linkFor}
+        stills={filmstrip}
         makeTemplate={makeTemplate}
         blank={blankComp}
-        onOpen={(fid) => {
-          activate(fid);
-          edit("films");
-        }}
         onPick={activate}
         onArtist={() => setArtistOpen(true)}
         say={say}
@@ -2152,6 +2282,11 @@ export default function App() {
     ) : (
       desk
     );
+  // the tabs in the bar: each open canvas (Drafts', a project's), and the brand kit while it's open
+  const barTabs: BarTab[] = [
+    ...tabs.map((k) => ({ key: k, name: k === "drafts" ? "Drafts" : (board.board.projects?.find((x) => x.id === k)?.name ?? "Project"), kind: k === "drafts" ? ("drafts" as const) : ("project" as const) })),
+    ...(space === "product" ? [{ key: "kit", name: "Brand kit", kind: "kit" as const }] : []),
+  ];
   // five quick clicks on the mark: a party; one: Home
   const onLogo = () => {
     const now = performance.now();
@@ -2164,10 +2299,11 @@ export default function App() {
   // the desktop app's menu (desktop.ts): the places, a new video, Export, Search, the theme, the editor's steps back
   command.current = (cmd) => {
     if (cmd === "view-home") go("home");
-    else if (cmd === "view-canvas") go("canvas");
-    else if (cmd === "view-editor") edit("films");
+    else if (cmd === "view-canvas") openScope(tabs.includes(scopeKey) ? scopeKey : "drafts");
+    else if (cmd === "view-editor") openScope(tabs.includes(scopeKey) ? scopeKey : "drafts");
     else if (cmd === "view-kit" && SPACES.some((x) => x.id === "product")) go("product");
-    else if (cmd === "new-video") document.querySelector<HTMLElement>('[popovertarget="side-new"]')?.click();
+    else if (cmd === "sidebar") setSide((x) => (space === "canvas" ? { ...x, canvas: !x.canvas } : { ...x, home: !x.home }));
+    else if (cmd === "new-video") startProject();
     else if (cmd === "new-blank") startBlank();
     else if (cmd === "artist") setArtistOpen(true);
     else if (cmd === "export") document.getElementById("export-pop")?.togglePopover();
@@ -2179,7 +2315,7 @@ export default function App() {
     else if (cmd === "redo" && space === "work") redoStep();
     else if (cmd === "duplicate" && space === "work") duplicatePicked();
     else if (cmd === "delete" && space === "work") removePicked();
-    else if (cmd === "settings") document.querySelector<HTMLElement>('[popovertarget="side-me"]')?.click();
+    else if (cmd === "settings") openSettings();
     else return false;
     return true;
   };
@@ -2187,20 +2323,18 @@ export default function App() {
     <InBar.Provider value>
       <Back.Provider value={null}>
         <OpenSettings.Provider value={LAB ? () => openLab("settings") : null}>
-          <div className="app-shell">
+          <div className="app-shell" data-space={space === "canvas" ? "canvas" : "page"}>
             <TitleBar
-              at={at}
-              go={(to) => go(to as Space | "canvas" | "work")}
-              video={activeFrame ? filmName : undefined}
-              videos={board.board.frames.length}
-              kit={SPACES.some((x) => x.id === "product")}
-              newMenu={newMenu}
-              meMenu={meMenu}
-              onSearch={() => setPalette({ q: "" })}
-              onLogo={onLogo}
-              dance={dance}
+              current={space === "canvas" ? scopeKey : space === "product" ? "kit" : "home"}
+              tabs={barTabs}
+              onTab={(k) => (k === "home" ? go("home") : k === "kit" ? go("product") : openScope(k))}
+              onClose={closeTab}
+              onNew={startProject}
+              onRename={(k, name) => board.set((b) => renameProject(b, k, name))}
+              side={space === "canvas" ? side.canvas : side.home}
+              onSide={() => setSide((x) => (space === "canvas" ? { ...x, canvas: !x.canvas } : { ...x, home: !x.home }))}
               midRef={setBarMid}
-              right={space === "work" ? exportBtn : space === "canvas" ? canvasExport : null}
+              right={space === "canvas" ? canvasExport : null}
             />
             {place}
             {overlays}

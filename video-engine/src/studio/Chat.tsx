@@ -1,14 +1,17 @@
-// A small chat with Claude under the inspector, to change the film by asking ("calmer cut into this one", "make the
+// A small chat with the AI under the inspector, to change the film by asking ("calmer cut into this one", "make the
 // end say Start free", "another take of scene 3"). Folded, it's one line to type into. Each message goes with the film
-// as it is now; Claude answers with tool calls, which run here on the film (chatRun.ts: through the engine and its
-// gates for a generated film), then their results go back until Claude says what it did. The conversation is kept
-// as the API returned it (thinking and all), so every turn carries on from the last. Kept for the session.
+// as it is now; the AI answers with tool calls, which run here on the film (chatRun.ts: through the engine and its
+// gates for a generated film), then their results go back until it says what it did. The conversation is kept as
+// Claude's API returns it (thinking and all), so every turn carries on from the last; another AI picked in the app
+// (src/ai.ts) gets the same conversation through server/assist.ts. Kept for the session. A prompt sent from Home
+// waits here (queuePrompt) until the canvas's chat opens on the video it made, then goes as its first message.
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import type Anthropic from "@anthropic-ai/sdk"
 import { ArrowUp, Check, Sparkle, AiChat, WarningCircle, X } from "../icons"
 import type { Comp } from "./comp"
 import { describeFilm, runTool } from "./chatRun"
 import type { Sel } from "./Stage"
+import { aiNow, connectAi, openAiSettings, providerName, useAi } from "../ai"
 
 type Line = { who: "you" | "claude" | "did" | "error"; text: string }
 type Status = { ready: boolean; model?: string }
@@ -16,12 +19,33 @@ type Status = { ready: boolean; model?: string }
 const kept: { messages: Anthropic.Beta.BetaMessageParam[]; lines: Line[]; open: boolean } = { messages: [], lines: [], open: false }
 const MOST_ROUNDS = 10
 
-export function ChatPanel({ comp, setComp, sel, setSel, onClose }: { comp: Comp; setComp: (fn: (c: Comp) => Comp) => void; sel: Sel; setSel: (s: Sel) => void; /** back to the inspector */ onClose?: () => void }) {
+export type ChatLine = Line
+
+/** A prompt from Home, waiting for the chat on the video it made: `context` goes before the film in the first message
+    (a codebase), `lead` before the words (what to do with them); only the words are shown. */
+type Queued = { frame: string; text: string; context: string[]; lead?: string }
+let queued: Queued | null = null
+export const queuePrompt = (q: Queued) => void (queued = q)
+export const promptWaiting = () => !!queued
+/** the prompt waiting for this video, taken (once) */
+export const takePrompt = (frame: string) => {
+  if (queued?.frame !== frame) return null
+  const q = queued
+  queued = null
+  return q
+}
+
+/** Claude on a film: the conversation (kept for the session), sending a message with the film as it is now and the
+    part of it that's picked (`sel`), running Claude's tool calls on it, connecting a key. Used by the editor's chat
+    and the canvas's. */
+export function useClaude({ comp, setComp, sel, setSel }: { comp: Comp; setComp: (fn: (c: Comp) => Comp) => void; sel: Sel; setSel: (s: Sel) => void }) {
   const [lines, setLinesState] = useState<Line[]>(kept.lines)
   const [open, setOpenState] = useState(kept.open)
   const [busy, setBusy] = useState(false)
   const [draft, setDraft] = useState("")
-  const [status, setStatus] = useState<Status | null>(null)
+  const ai = useAi()
+  // whether the AI picked is connected (null until the server has said)
+  const status: Status | null = ai.conns ? { ready: ai.ready, model: ai.name } : null
   const [key, setKey] = useState("")
   const [keyError, setKeyError] = useState("")
   const live = useRef({ comp, sel })
@@ -31,28 +55,22 @@ export function ChatPanel({ comp, setComp, sel, setSel, onClose }: { comp: Comp;
   const setOpen = (o: boolean) => setOpenState((kept.open = o))
   const say = (line: Line) => setLines((l) => [...l, line])
   useEffect(() => {
-    fetch("/__claude/status")
-      .then((r) => (r.ok ? r.json() : { ready: false }))
-      .then((s: Status) => setStatus(s), () => setStatus({ ready: false }))
-  }, [])
-  useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight })
   }, [lines, open])
 
-  const send = async (words: string) => {
+  const send = async (words: string, o: { context?: string[]; lead?: string } = {}) => {
     const film = describeFilm(live.current.comp, live.current.sel)
-    kept.messages.push({ role: "user", content: [{ type: "text", text: `<film>\n${film}\n</film>` }, { type: "text", text: words }] })
+    kept.messages.push({ role: "user", content: [...(o.context ?? []).map((text) => ({ type: "text" as const, text })), { type: "text", text: `<film>\n${film}\n</film>` }, { type: "text", text: o.lead ? `${o.lead}\n\n${words}` : words }] })
     say({ who: "you", text: words })
     setOpen(true)
     setBusy(true)
     try {
       for (let round = 0; round < MOST_ROUNDS; round++) {
-        const r = await fetch("/__claude/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: kept.messages }) })
+        // the AI picked as it is now: Claude by its model, another through its own API
+        const { pick } = aiNow()
+        const r = await fetch(pick.provider === "claude" ? "/__claude/turn" : "/__assist/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(pick.provider === "claude" ? { messages: kept.messages, model: pick.model } : { messages: kept.messages, provider: pick.provider }) })
         const j = (await r.json().catch(() => ({ error: "The engine's server didn't answer." }))) as { content?: Anthropic.Beta.BetaContentBlock[]; stop_reason?: string; error?: string; setup?: boolean }
-        if (!r.ok || !j.content) {
-          if (j.setup) setStatus({ ready: false })
-          throw new Error(j.error ?? "Claude didn't answer.")
-        }
+        if (!r.ok || !j.content) throw new Error(j.error ?? `${providerName(pick.provider)} didn't answer.`)
         // the turn exactly as it came back: its thinking goes back with it next time
         kept.messages.push({ role: "assistant", content: j.content as Anthropic.Beta.BetaContentBlockParam[] })
         const text = j.content
@@ -85,8 +103,8 @@ export function ChatPanel({ comp, setComp, sel, setSel, onClose }: { comp: Comp;
           continue
         }
         if (text) say({ who: "claude", text })
-        if (j.stop_reason === "refusal") say({ who: "error", text: "Claude didn't take that one on. Try asking another way." })
-        else if (j.stop_reason === "max_tokens") say({ who: "error", text: "Claude ran out of room mid-answer." })
+        if (j.stop_reason === "refusal") say({ who: "error", text: `${providerName(pick.provider)} didn't take that one on. Try asking another way.` })
+        else if (j.stop_reason === "max_tokens") say({ who: "error", text: `${providerName(pick.provider)} ran out of room mid-answer.` })
         break
       }
     } catch (e) {
@@ -105,29 +123,34 @@ export function ChatPanel({ comp, setComp, sel, setSel, onClose }: { comp: Comp;
   const connect = async (e: FormEvent) => {
     e.preventDefault()
     setKeyError("")
-    const r = await fetch("/__claude/key", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key }) }).catch(() => null)
-    const j = r ? await r.json().catch(() => ({})) : {}
-    if (!r?.ok) return setKeyError((j as { error?: string }).error ?? "The engine's server didn't keep it.")
-    setKey("")
-    setStatus({ ready: true })
+    try {
+      await connectAi("claude", key)
+      setKey("")
+    } catch (e) {
+      setKeyError((e as Error).message || "The engine's server didn't keep it.")
+    }
   }
   const restart = () => {
     kept.messages = []
     setLines(() => [])
   }
+  return { lines, open, busy, status, ai, draft, setDraft, key, setKey, keyError, list, send, submit, connect, restart }
+}
 
+export function ChatPanel({ comp, setComp, sel, setSel, onClose }: { comp: Comp; setComp: (fn: (c: Comp) => Comp) => void; sel: Sel; setSel: (s: Sel) => void; /** back to the inspector */ onClose?: () => void }) {
+  const { lines, open, busy, status, ai, draft, setDraft, key, setKey, keyError, list, submit, connect, restart } = useClaude({ comp, setComp, sel, setSel })
   return (
-    <section aria-label="Claude" className="ed-panel min-h-0 flex-1">
+    <section aria-label={ai.name} className="ed-panel min-h-0 flex-1">
       <div className="flex h-12 shrink-0 items-center gap-2 pl-4 pr-2">
         <AiChat size={15} aria-hidden className="text-fg-2" />
-        <h2 className="mr-auto text-body font-semibold">Claude</h2>
+        <h2 className="mr-auto text-body font-semibold">{ai.name}</h2>
         {lines.length > 0 && open && (
           <button type="button" onClick={restart} disabled={busy} className="rounded-md px-2 py-1 text-caption text-fg-3 transition-colors duration-100 hover:bg-hover hover:text-fg disabled:opacity-40">
             New chat
           </button>
         )}
         {onClose && (
-          <button type="button" aria-label="Close Claude" onClick={onClose} className="grid h-7 w-7 place-items-center rounded-md text-fg-3 transition-colors duration-100 hover:bg-hover hover:text-fg">
+          <button type="button" aria-label={`Close ${ai.name}`} onClick={onClose} className="grid h-7 w-7 place-items-center rounded-md text-fg-3 transition-colors duration-100 hover:bg-hover hover:text-fg">
             <X size={14} aria-hidden />
           </button>
         )}
@@ -156,11 +179,17 @@ export function ChatPanel({ comp, setComp, sel, setSel, onClose }: { comp: Comp;
               </li>
             ),
           )}
-          {busy && <li className="shimmer text-caption">Claude is on it…</li>}
+          {busy && <li className="shimmer text-caption">{ai.name} is on it…</li>}
         </ol>
       )}
       {!(open && lines.length > 0) && <span aria-hidden className="min-h-0 flex-1" />}
-      {status && !status.ready ? (
+      {status && !status.ready && ai.pick.provider !== "claude" ? (
+        <div className="px-3.5 pb-3.5">
+          <button type="button" onClick={openAiSettings} className="btn btn-2 h-8 w-full justify-center rounded-md px-3 text-body font-medium">
+            Connect {ai.name}
+          </button>
+        </div>
+      ) : status && !status.ready ? (
         <form onSubmit={(e) => void connect(e)} className="px-3.5 pb-3.5">
           <p className="text-caption text-fg-3">Connect Claude to change the film by asking. The key stays on this machine.</p>
           <div className="mt-2 flex gap-1.5">

@@ -1,0 +1,15 @@
+/* A fill drawn through a title's letters (textfx.ts: halftone dots, a dither's checker, glass). It's painted on whatever
+   holds the words themselves: the title, or each piece it's animated in (a word, a letter, a line), so a title that
+   comes in piece by piece keeps its fill on every piece. */
+.tfx-fill,
+.tfx-fill * {
+  color: transparent !important;
+}
+.tfx-fill:not(:has(*)),
+.tfx-fill *:not(:has(*)) {
+  background-image: var(--tfx-bg);
+  background-size: var(--tfx-size);
+  background-position: 0 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+}

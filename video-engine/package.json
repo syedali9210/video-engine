@@ -14,7 +14,8 @@
     "templates": "node scripts/templates.mjs",
     "measure": "node scripts/measure.mjs",
     "film": "node scripts/film.mjs",
-    "shoot": "node scripts/shoot.mjs"
+    "shoot": "node scripts/shoot.mjs",
+    "backdrop": "node scripts/backdrop.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.12.0",

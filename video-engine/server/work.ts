@@ -15,7 +15,7 @@ import { join } from "node:path"
 import type { Plugin } from "vite"
 import { chat, loadEnv, saveEnv, type Msg, type Reply, type Via } from "./ai.ts"
 
-export type ProviderId = "gemini" | "groq" | "openrouter" | "cloudflare" | "ollama"
+export type ProviderId = "gemini" | "groq" | "openrouter" | "cloudflare" | "ollama" | "openai"
 /** `out`: the most a reply may be, in tokens (Gemini's thinking counts against it, so it gets room; the others refuse
     a request asking past their model's ceiling, 8,192 being safe for all) */
 type Provider = { id: ProviderId; name: string; env?: string; url: string; model?: string; /** its other models, asked in turn when one is overloaded or can't take a request */ fallback?: string[]; keys?: { url: string; where: string }; models?: string[]; out: number }
@@ -35,6 +35,8 @@ export const PROVIDERS: Provider[] = [
     out: 8192,
   },
   { id: "ollama", name: "Ollama (this machine)", url: "http://localhost:11434/v1", out: 8192 },
+  // in no job's chain: the chat on Home and the canvas asks it when it's the AI picked (server/assist.ts)
+  { id: "openai", name: "OpenAI", env: "OPENAI_API_KEY", url: "https://api.openai.com/v1", keys: { url: "https://platform.openai.com/api-keys", where: "OpenAI's dashboard" }, out: 16000 },
 ]
 
 /** What the work asks for, and who it asks in turn. A job that sees pictures goes only to providers that can serve a
@@ -107,6 +109,14 @@ const modelOf = (p: Provider, s = settings()) => s.models[p.id] ?? p.model ?? ""
 function via(p: Provider, s = settings()): Via {
   const url = p.id === "ollama" ? (s.ollama ?? p.url) : p.url.replace("{account}", s.account ?? "")
   return { url, key: keyOf(p), name: p.name }
+}
+/** Where a chat turn goes for a provider: its address, its key, the model picked for it (server/assist.ts). */
+export function endpointOf(id: ProviderId): { url: string; key: string; model: string; name: string; out: number } | null {
+  const p = PROVIDERS.find((x) => x.id === id)
+  if (!p) return null
+  const s = settings()
+  const v = via(p, s)
+  return { url: v.url, key: p.env ? v.key : "", model: modelOf(p, s), name: p.name, out: p.out }
 }
 function snap(id: ProviderId, s = settings(), u = usage()): Snap {
   const p = provider(id)
@@ -213,7 +223,7 @@ async function models(p: Provider): Promise<string[]> {
   const j = (await r.json()) as { data?: { id?: string }[]; models?: { id?: string; name?: string }[] }
   return (j.data ?? j.models ?? [])
     .map((m) => (m.id ?? (m as { name?: string }).name ?? "").replace(/^models\//, ""))
-    .filter((id) => id && !/embed|whisper|tts|guard|imagen|image|veo|audio|transcribe|moderation|rerank|live|aqa|orpheus|playai|lyria/i.test(id))
+    .filter((id) => id && !/embed|whisper|tts|guard|imagen|image|veo|audio|transcribe|moderation|rerank|live|aqa|orpheus|playai|lyria|dall-e|realtime|davinci|babbage|sora|search/i.test(id))
     .filter((id) => p.id !== "openrouter" || id.endsWith(":free"))
     .sort()
 }

@@ -10,7 +10,7 @@ import FOCUS from "./lib/focus.json"
 import { serverMedia } from "./export"
 import { useContext, useRef, useState, type ReactNode } from "react"
 import { AllSettings } from "./allSettings"
-import { ArrowCounterClockwise, BookOpen, CaretRight, Globe, Plus, CursorClick, DeviceMobile, DeviceTablet, DownloadSimple, Eyedropper, FilmSlate, FilmStrip, ImageSquare, Laptop, MagicWand, Palette, Sparkle, UploadSimple, WarningCircle, X } from "../icons"
+import { ArrowCounterClockwise, BookOpen, CaretRight, Globe, Play, Plus, SlidersHorizontal, CursorClick, DeviceMobile, DeviceTablet, DownloadSimple, Eyedropper, FilmSlate, FilmStrip, ImageSquare, Laptop, MagicWand, Palette, Sparkle, UploadSimple, WarningCircle, X } from "../icons"
 import { DEVICES, type DeviceId, type Posture } from "../devices"
 import { EaseEditor, ParamRow, SliderField, field, groupSchema } from "../controls"
 import { byId, withDefaults } from "../registry"
@@ -1806,6 +1806,34 @@ function Versions2({ comp, set }: { comp: Comp; set: (patch: Partial<Comp>) => v
 /** Export: what it makes (a video or a still of the picked scene) in the shape picked in the bar, the few choices
     that change the file (resolution for 16:9, frame rate, motion blur, music), and the one button. The rest folds
     under More options; a page for a site is the last line. */
+/** The export dialog, centred over the app (the bar's Export and ⌘E open it): what's to be made, as tiles to scan. */
+export function ExportPop({ children }: { children: ReactNode }) {
+  return (
+    <div id="export-pop" popover="auto" role="dialog" aria-label="Export" className="xp-pop">
+      {children}
+    </div>
+  )
+}
+
+/** A choice as tiles side by side: each its name and, under it, what it means in numbers; the picked one outlined. */
+function Tiles({ label, items }: { label: string; items: { id: string; name: string; sub?: string; on: boolean; pick: () => void }[] }) {
+  return (
+    <div className="xp-g" role="radiogroup" aria-label={label}>
+      <span className="xp-l">{label}</span>
+      <div className="xp-tiles" style={{ "--n": items.length } as React.CSSProperties}>
+        {items.map((t) => (
+          <button key={t.id} type="button" role="radio" aria-checked={t.on} className="xp-tile" onClick={t.pick}>
+            <b>{t.name}</b>
+            {t.sub && <span>{t.sub}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Export, made the way a good export dialog is: what it is (video or image), its resolution, frame rate and motion
+    blur as tiles, the rest folded under Advanced settings, then how long it runs and the one button. */
 export function StudioExport({ comp, set, scene, exporting, onExport, onWeb }: { comp: Comp; set: (patch: Partial<Comp>) => void; scene: Scene; exporting: ExportState; onExport: (kind: ExportKind, draft?: boolean) => void; /** the film as a page on a site: its embed settings and code */ onWeb: () => void }) {
   const size = SIZES.find((x) => x.id === comp.size) ?? SIZES[0]
   const busy = exporting.phase === "working"
@@ -1815,78 +1843,95 @@ export function StudioExport({ comp, set, scene, exporting, onExport, onWeb }: {
   const video = kind === "video"
   const len = total(comp)
   const wide = comp.size === "16x9" || comp.size === "16x9-4k"
+  const full = wide ? (SIZES.find((x) => x.id === "16x9") ?? size) : size
+  const k4 = SIZES.find((x) => x.id === "16x9-4k")
+  const [draft, setDraft] = useState(false)
   const shape = size.name.replace(/ 4K$/, "")
   const clock = `${Math.floor(len / 60)}:${String(Math.round(len % 60)).padStart(2, "0")}`
+  const dims = (w: number, h: number) => `${w} × ${h}`
+  const resolution = [
+    { id: "draft", name: "Draft", sub: dims(Math.round(full.w / 2), Math.round(full.h / 2)), on: draft, pick: () => setDraft(true) },
+    { id: "full", name: wide ? "1080p" : "Full", sub: dims(full.w, full.h), on: !draft && comp.size !== "16x9-4k", pick: () => (setDraft(false), wide && set({ size: "16x9" })) },
+    ...(wide && k4 ? [{ id: "4k", name: "4K", sub: dims(k4.w, k4.h), on: !draft && comp.size === "16x9-4k", pick: () => (setDraft(false), set({ size: "16x9-4k" })) }] : []),
+  ]
   return (
-    <div className="exp scroll-thin">
-      <WordTabs
-        label="Export as"
-        value={kind}
-        onChange={(k) => set({ kind: k })}
-        options={[
-          { value: "video", label: "Video" },
-          { value: "png", label: "Image" },
+    <div className="xp">
+      <header className="xp-head">
+        <div className="min-w-0 flex-1">
+          <h2 className="xp-title">Export</h2>
+          <p className="xp-sub">
+            {shape} · {dims(size.w, size.h)}
+          </p>
+        </div>
+        <button type="button" className="xp-x" aria-label="Close" onClick={(e) => closePopover(e.currentTarget)}>
+          <X size={16} aria-hidden />
+        </button>
+      </header>
+      <Tiles
+        label="Format"
+        items={[
+          { id: "video", name: "Video", sub: alpha ? "MOV with alpha" : "MP4", on: video, pick: () => set({ kind: "video" }) },
+          { id: "png", name: "Image", sub: alpha ? "PNG, transparent" : "PNG of this scene", on: !video, pick: () => set({ kind: "png" }) },
         ]}
       />
-      <p className="exp-sum">
-        {shape} · {size.w} × {size.h}
-        {video ? ` · ${clock}` : ""}
-      </p>
-      <div key={kind} className="tab-in">
-        {video ? (
-          <>
-            <div className="exp-rows">
-              {wide && (
-                <div className="exp-row">
-                  <span id="export-res">Resolution</span>
-                  <Segmented size="sm" labelledBy="export-res" value={comp.size} onChange={(v) => set({ size: v })} options={[{ value: "16x9", label: "1080p" }, { value: "16x9-4k", label: "4K" }]} />
-                </div>
-              )}
-              <div className="exp-row">
-                <span id="export-fps">Frame rate</span>
-                <Segmented<number> size="sm" labelledBy="export-fps" value={comp.fps} onChange={(v) => set({ fps: v === 60 ? 60 : 30 })} options={[{ value: 30, label: "30 fps" }, { value: 60, label: "60 fps" }]} />
-              </div>
-              <div className="exp-row">
-                <label htmlFor="export-blur">
-                  Motion blur
-                  {comp.blur && <span className="exp-aside">4× slower to render</span>}
-                </label>
-                <Switch id="export-blur" on={!!comp.blur} onChange={(v) => set({ blur: v || undefined })} />
-              </div>
-            </div>
-            <Sound comp={comp} set={set} />
-            <details className="exp-more">
-              <summary>More options</summary>
-              <div className="pt-2">
-                <SliderField id="export-ghost" label="Ghost trails" unit="%" min={0} max={100} step={1} value={Math.round((comp.ghost ?? 0) * 100)} def={0} set={(v) => set({ ghost: v / 100 || undefined })} hint="Bright things leave fading trails." />
-              </div>
-            </details>
-          </>
-        ) : (
-          <p className="exp-note">
-            “{sceneLabel(scene.name)}”, the scene that's picked, once it has settled{alpha ? ", on a transparent background" : ""}.
-          </p>
-        )}
-      </div>
-      <Button variant="primary" className="exp-go" disabled={busy} onClick={() => onExport(kind)}>
-        <DownloadSimple size={17} aria-hidden />
-        {busy ? "Rendering…" : video ? "Export video" : "Export image"}
-      </Button>
-      <p className="exp-file">{video ? (alpha ? "ProRes 4444 with alpha (.mov)" : `MP4 · ${comp.fps} fps`) : alpha ? "PNG with transparency" : "PNG"}</p>
-      {/* the film as it will render, quickly: the same renderer, half the size, no blur, a fast encode */}
-      {video && (
-        <button type="button" className="exp-draft" disabled={busy} onClick={() => onExport(kind, true)}>
-          Quick draft at half size
-        </button>
+      {video ? (
+        <>
+          <Tiles label="Resolution" items={resolution} />
+          <Tiles
+            label="Frame rate"
+            items={[
+              { id: "30", name: "30 fps", sub: "Standard", on: comp.fps !== 60, pick: () => set({ fps: 30 }) },
+              { id: "60", name: "60 fps", sub: "Smoother motion", on: comp.fps === 60, pick: () => set({ fps: 60 }) },
+            ]}
+          />
+          <Tiles
+            label="Motion blur"
+            items={[
+              { id: "off", name: "Off", sub: "Crisp frames", on: !comp.blur, pick: () => set({ blur: undefined }) },
+              { id: "on", name: "On", sub: "4× slower to render", on: !!comp.blur, pick: () => set({ blur: true }) },
+            ]}
+          />
+        </>
+      ) : (
+        <p className="xp-note">
+          “{sceneLabel(scene.name)}”, the scene that's picked, once it has settled{alpha ? ", on a transparent background" : ""}.
+        </p>
       )}
+      <details className="xp-more">
+        <summary>
+          <SlidersHorizontal size={15} aria-hidden />
+          Advanced settings
+        </summary>
+        <div className="xp-more-in">
+          {video && <Sound comp={comp} set={set} />}
+          {video && <SliderField id="export-ghost" label="Ghost trails" unit="%" min={0} max={100} step={1} value={Math.round((comp.ghost ?? 0) * 100)} def={0} set={(v) => set({ ghost: v / 100 || undefined })} />}
+          <button type="button" onClick={onWeb} className="xp-web">
+            <Globe size={16} aria-hidden />
+            <span className="flex-1">Embed on a site</span>
+            <CaretRight size={14} aria-hidden />
+          </button>
+        </div>
+      </details>
+      <footer className="xp-foot">
+        <span className="xp-dur">
+          <Play size={14} weight="fill" aria-hidden />
+          {video ? (
+            <>
+              Total duration <b>{clock}</b>
+            </>
+          ) : (
+            <>One frame</>
+          )}
+        </span>
+        <span className="flex-1" />
+        <button type="button" className="btn-bright xp-go" disabled={busy} onClick={() => onExport(kind, video && draft)}>
+          <DownloadSimple size={16} aria-hidden />
+          {busy ? "Rendering…" : "Export"}
+        </button>
+      </footer>
       <ExportStatus state={exporting} />
       {/* once a video is out: what you thought of it (it teaches the engine's taste) */}
       {video && exporting.phase === "done" && <FilmReview key={`done-${exporting.file}`} comp={comp} done />}
-      <button type="button" onClick={onWeb} className="exp-web">
-        <Globe size={17} aria-hidden />
-        <span className="flex-1">Embed on a site</span>
-        <CaretRight size={15} aria-hidden />
-      </button>
     </div>
   )
 }

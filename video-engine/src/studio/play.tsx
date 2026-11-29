@@ -92,6 +92,9 @@ async function main() {
       lean.elev += lean.ve * dt
     }
     view.current?.render(Math.min(t, L - 0.001), { yaw: lean.yaw, elev: lean.elev, zoom: 1 }, pointer)
+    // where it is, for a page that shows its time (the canvas's timeline, beside the film playing in it)
+    ;(window as Window & { engineTime?: number; enginePlaying?: boolean }).engineTime = t
+    ;(window as Window & { engineTime?: number; enginePlaying?: boolean }).enginePlaying = playing
   }
   requestAnimationFrame(loop)
 
@@ -101,6 +104,16 @@ async function main() {
     if (!d || typeof d !== "object") return
     if (d.engineFilm === "seek" && opts.scroll && typeof d.p === "number" && Number.isFinite(d.p)) target = clamp(d.p) * (L - 0.001)
     if (d.engineFilm === "visible") visible = d.on !== false
+    // the page it's in (the canvas): jump to a moment, play or hold
+    if (e.source !== parent || still) return
+    if (d.engineFilm === "jump" && typeof (d as { t?: unknown }).t === "number" && Number.isFinite((d as { t: number }).t)) {
+      t = Math.max(0, Math.min(L - 0.001, (d as { t: number }).t))
+      last = performance.now()
+    }
+    if (d.engineFilm === "play") {
+      playing = d.on !== false
+      last = performance.now()
+    }
   })
   if (parent !== window) parent.postMessage({ engineFilm: "ready" }, "*")
 

@@ -17,6 +17,7 @@ import { shaders } from "./server/shaders";
 import { maker } from "./server/maker";
 import { images } from "./server/images";
 import { claude } from "./server/claude";
+import { assist } from "./server/assist";
 import { board } from "./server/board";
 import { homedir } from "node:os";
 import { join as joinPath } from "node:path";
@@ -132,7 +133,7 @@ const filmTones = (): Plugin => ({
 // Chrome renders it frame by frame; the studio plugin drives that), the web player a film plays in on a site, and a
 // film's review link. And the canvas's real devices, as a module of their own.
 export default defineConfig({
-  plugins: [phosphorPerIcon(), filmTones(), filmKeys(), react(), tailwindcss(), studio(), lab(), work(), templates(), kits(), gates(), versions(), briefs(), voice(), reviews(), search(), shaders(), maker(), images(), claude(), board(), canvas3d()],
+  plugins: [phosphorPerIcon(), filmTones(), filmKeys(), react(), tailwindcss(), studio(), lab(), work(), templates(), kits(), gates(), versions(), briefs(), voice(), reviews(), search(), shaders(), maker(), images(), claude(), assist(), board(), canvas3d()],
   // the icons come one file each (above), never as the whole set
   optimizeDeps: { exclude: ["@phosphor-icons/react"] },
   // the template lab keeps its proposals in .engine-data: a reload for every write would interrupt the admin

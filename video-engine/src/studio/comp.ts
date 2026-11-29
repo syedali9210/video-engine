@@ -10,6 +10,7 @@ import type { SceneFx } from "./fx"
 import type { Paint } from "./paint"
 import type { AngleId, MotionId } from "./poses"
 import type { TextAnim } from "./textanim"
+import type { TextFx } from "./textfx"
 import { FLOW_TEMPLATES } from "./flowTemplates"
 
 /** What a device's screen shows: whatever is open in the engine, one animation from the library, or a picture. */
@@ -108,6 +109,8 @@ export type TextLayer = Base &
   color: string
   /** display: the brand's display face, set tight; mono: small spaced caps, for labels */
   font?: "text" | "display" | "mono" | "serif"
+  /** a face from the font library (fonts.ts) in place of the role's face; the role keeps its other habits (mono's caps) */
+  family?: string
   /** "part": how far the two halves open, in % of the frame's width */
   gap?: number
   /** a gradient fill instead of a colour (a stack, back to front, drawn across the whole title) */
@@ -126,6 +129,9 @@ export type TextLayer = Base &
   caps?: boolean
   /** letter spacing in em (its face's own when unset) */
   tracking?: number
+  /** its own look beyond its colour and face (textfx.ts): a shadow, halftone dots, a dither, glass, extruded, copies
+      under it, rough or blobby edges, its motion at a lower frame rate. The canvas's effects set it. */
+  fx?: TextFx
 }
 /** A screen taken apart into its components (a header, a search bar, tabs, cards, a tab bar), each a live plate cut
     from the running screen. The screen sits in its device, drawn flat; the components lift out onto the table beside

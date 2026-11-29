@@ -1999,16 +1999,20 @@ html.vt-swap::view-transition-new(root) {
   gap: 7px;
   padding: 0 14px;
   border-radius: var(--radius-md);
-  background: var(--bg-inverse);
-  box-shadow: var(--primary-edge);
-  color: var(--text-inverse);
+  background: var(--act);
+  color: var(--act-ink);
   font-size: 13px;
   font-weight: 550;
   white-space: nowrap;
-  transition: background-color var(--dur-1) ease;
+  transition:
+    background-color var(--dur-1) ease,
+    opacity var(--dur-1) ease;
 }
-.btn-bright:hover {
-  background: var(--bg-inverse-hover);
+.btn-bright:hover:not(:disabled) {
+  background: var(--act-hover);
+}
+.btn-bright:disabled {
+  opacity: 0.45;
 }
 .btn-bright kbd {
   font-family: var(--font-code);
@@ -3587,3 +3591,211 @@ html.vt-swap::view-transition-new(root) {
   color: var(--text-1);
 }
 
+
+/* ---- Export (round 47): a dialog in the middle, its choices as tiles to scan, the rest folded away ---- */
+.xp-pop[popover] {
+  position: fixed;
+  inset: 0;
+  width: min(620px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100vh - 48px);
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 22px;
+  background: var(--bg-raised);
+  color: var(--text-1);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 32px 90px -24px rgb(0 0 0 / 0.5);
+}
+.xp-pop:popover-open {
+  animation: xp-in 260ms var(--ease-out) both;
+}
+.xp-pop::backdrop {
+  background: rgb(10 10 12 / 0.4);
+}
+.xp {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 26px 28px 24px;
+}
+.xp-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.xp-title {
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+.xp-sub {
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.xp-x {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--text-3);
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+.xp-x:hover {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+.xp-g {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+.xp-l {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.xp-tiles {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr));
+  gap: 10px;
+}
+.xp-tile {
+  position: relative;
+  display: flex;
+  min-height: 74px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  text-align: center;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+.xp-tile b {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+.xp-tile span {
+  font-size: 12.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.xp-tile:hover {
+  border-color: var(--line-2);
+}
+.xp-tile[aria-checked="true"] {
+  border-color: var(--text-1);
+  background: var(--pill);
+  box-shadow: inset 0 0 0 0.5px var(--text-1);
+}
+.xp-tile[aria-checked="true"]::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-1);
+}
+.xp-note {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.xp-more > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  list-style: none;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+.xp-more > summary::-webkit-details-marker {
+  display: none;
+}
+.xp-more > summary:hover,
+.xp-more[open] > summary {
+  color: var(--text-1);
+}
+.xp-more-in {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+  padding-left: 2px;
+  animation: xp-in 220ms var(--ease-out) both;
+}
+.xp-web {
+  display: flex;
+  height: 38px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  font-size: 13.5px;
+  color: var(--text-1);
+  transition: border-color 140ms ease;
+}
+.xp-web:hover {
+  border-color: var(--line-2);
+}
+.xp-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.xp-dur {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--text-3);
+}
+.xp-dur b {
+  font-weight: 600;
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+}
+.xp-go {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+@keyframes xp-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xp-pop:popover-open,
+  .xp-more-in {
+    animation: none;
+  }
+}

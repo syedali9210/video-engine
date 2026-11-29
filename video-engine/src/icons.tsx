@@ -5,6 +5,17 @@
 import { forwardRef, type ComponentType, type SVGProps } from "react"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import {
+  PenTool03Icon,
+  LayerMask01Icon,
+  LockIcon,
+  SquareUnlock02Icon,
+  VideoReplayIcon,
+  PlaySquareIcon,
+  EraserIcon,
+  CursorTextIcon,
+  Clock01Icon,
+  HashIcon,
+  SparkleIcon,
   Add01Icon,
   AiChat02Icon,
   Album02Icon,
@@ -163,6 +174,18 @@ import {
   TextIcon,
   TransparencyIcon,
   Video01Icon,
+  FolderAddIcon,
+  FileEditIcon,
+  FolderOpenIcon,
+  ClaudeIcon,
+  ChatGptIcon,
+  GoogleGeminiIcon,
+  Router01Icon,
+  FolderCodeIcon,
+  SortByDown02Icon,
+  SortByUp02Icon,
+  UserCircleIcon,
+  ComputerIcon,
 } from "@hugeicons/core-free-icons"
 
 export type IconWeight = "thin" | "light" | "regular" | "bold" | "fill" | "duotone"
@@ -346,3 +369,49 @@ export const TextColor = icon("TextColor", TextColorIcon)
 export const TextPlain = icon("TextPlain", TextIcon)
 export const Transparency = icon("Transparency", TransparencyIcon)
 export const VideoAdd = icon("VideoAdd", Video01Icon)
+
+// the dock's tools and a layer's switches (the canvas's bottom panel)
+export const PenTool = icon("PenTool", PenTool03Icon)
+export const Mask = icon("Mask", LayerMask01Icon)
+export const Lock = icon("Lock", LockIcon)
+export const Unlock = icon("Unlock", SquareUnlock02Icon)
+export const VideoReplay = icon("VideoReplay", VideoReplayIcon)
+export const PlaySquare = icon("PlaySquare", PlaySquareIcon)
+export const Extrude = icon("Extrude", EraserIcon)
+export const CursorText = icon("CursorText", CursorTextIcon)
+export const Clock = icon("Clock", Clock01Icon)
+export const Hash = icon("Hash", HashIcon)
+export const Duplicate = icon("Duplicate", Copy01Icon)
+export const Route = icon("Route", Route01Icon)
+export const Target = icon("Target", Target02Icon)
+export const Sharpen = icon("Sharpen", SparkleIcon)
+
+// glyphs Hugeicons has no word for, drawn the same way (a 24 grid, round 1.5 px strokes)
+const g = (tag: string, a: Record<string, string>, k: number) => [tag, { ...a, stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "1.5", key: String(k) }] as const
+const glyph = (...parts: [string, Record<string, string>][]) => parts.map(([tag, a], k) => g(tag, a, k)) as unknown as IconSvgElement
+export const Halftone = icon("Halftone", glyph(["circle", { cx: "8", cy: "8", r: "3" }], ["circle", { cx: "16", cy: "8", r: "3" }], ["circle", { cx: "8", cy: "16", r: "3" }], ["circle", { cx: "16", cy: "16", r: "3" }]))
+export const Dither = icon("Dither", glyph(["rect", { x: "3.5", y: "3.5", width: "17", height: "17", rx: "3.5" }], ["path", { d: "M8 8h.01M12 8h.01M16 8h.01M10 12h.01M14 12h.01M8 16h.01M12 16h.01M16 16h.01" }]))
+export const Shadow = icon("Shadow", glyph(["rect", { x: "3.5", y: "3.5", width: "13", height: "13", rx: "2.5" }], ["path", { d: "M20.5 8v10a2.5 2.5 0 0 1-2.5 2.5H8" }]))
+export const Glass = icon("Glass", glyph(["rect", { x: "3.5", y: "3.5", width: "17", height: "17", rx: "4.5" }], ["path", { d: "M7.5 12.5c0-2.8 2.2-5 5-5" }]))
+export const Roughen = icon("Roughen", glyph(["path", { d: "M5 7.5c1-.9 2-.9 3 0s2 .9 3 0 2-.9 3 0 2 .9 3 0c1.6 1 1.6 2 .8 3s-.8 2 0 3 .8 2-.8 3c-1-.9-2-.9-3 0s-2 .9-3 0-2-.9-3 0-2 .9-3 0c-1.6-1-1.6-2-.8-3s.8-2 0-3-.8-2 .8-3Z" }]))
+export const Blobby = icon("Blobby", glyph(["path", { d: "M7.2 5.6c2.1-1.6 4.4-.3 6 .6 1.8 1 4.9.4 5.9 2.6.9 2-1.3 3.1-.8 4.8.5 1.8 1.1 4-1.3 5-2.3.9-3.5-1-5.6-.9-2.3.1-4.6 1.8-6.3-.2-1.6-1.9.4-3.6.1-5.4-.4-2.2-.6-4.9 2-6.5Z" }]))
+export const Chroma = icon("Chroma", glyph(["circle", { cx: "9.5", cy: "12", r: "6" }], ["circle", { cx: "14.5", cy: "12", r: "6" }]))
+export const GlowRings = icon("GlowRings", glyph(["circle", { cx: "12", cy: "12", r: "8.5" }], ["circle", { cx: "12", cy: "12", r: "5.5" }], ["circle", { cx: "12", cy: "12", r: "2.5" }]))
+export const BlendSquares = icon("BlendSquares", glyph(["rect", { x: "3.5", y: "3.5", width: "11", height: "11", rx: "2" }], ["rect", { x: "9.5", y: "9.5", width: "11", height: "11", rx: "2" }]))
+export const Counter = icon("Counter", glyph(["rect", { x: "3.5", y: "5", width: "7", height: "14", rx: "2.5" }], ["rect", { x: "13.5", y: "5", width: "7", height: "14", rx: "2.5" }], ["path", { d: "M3.5 12h7M13.5 12h7" }]))
+
+export const Folder = icon("Folder", Folder01Icon)
+export const FolderPlus = icon("FolderPlus", FolderAddIcon)
+export const FolderOpen = icon("FolderOpen", FolderOpenIcon)
+export const FileDraft = icon("FileDraft", FileEditIcon)
+
+// the AIs the chat can talk to, and Home's chat box, sort and profile
+export const ClaudeMark = icon("ClaudeMark", ClaudeIcon)
+export const OpenAiMark = icon("OpenAiMark", ChatGptIcon)
+export const GeminiMark = icon("GeminiMark", GoogleGeminiIcon)
+export const RouterMark = icon("RouterMark", Router01Icon)
+export const FolderCode = icon("FolderCode", FolderCodeIcon)
+export const SortDown = icon("SortDown", SortByDown02Icon)
+export const SortUp = icon("SortUp", SortByUp02Icon)
+export const UserCircle = icon("UserCircle", UserCircleIcon)
+export const Computer = icon("Computer", ComputerIcon)

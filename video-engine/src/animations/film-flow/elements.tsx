@@ -18,6 +18,8 @@ import type { Assembly } from "../../studio/assemble";
 import { Cursor, Slot, alpha, hexMix, measure } from "../_film/kit";
 import { PanelBody, type PanelState } from "../film-unfold/view";
 import type { Params as UnfoldParams } from "../film-unfold/params";
+import { textFxCss, type TextFx } from "../../studio/textfx";
+import { fontStack, setOf } from "../../studio/fonts";
 
 export const W0 = 1920;
 export const H0 = 1080;
@@ -226,12 +228,17 @@ export function ElView({ e, p: raw, t, mb, accent, panel, panelP, zHand }: { e: 
       );
       break;
     case "text": {
+      // its own look, from the canvas (textfx.ts): hidden, on a plate, halftone, a shadow…
+      const look = c.fx as TextFx | undefined;
+      if (look?.hidden) break;
       const text = String(c.text ?? "");
       const size = Number(c.size ?? 64);
       const weight = Number(c.weight ?? 500);
       const color = e.keys.some((k) => k.fill !== undefined) ? p.fill : String(c.color ?? WHITE);
       const align = (c.align as string) ?? "center";
-      const width = c.width ? Number(c.width) : measure(text, `${weight} ${size}px ${SANS}`) + 8;
+      // a face from the font library (fonts.ts), set on the canvas; the film loads it (index.tsx) and measures again
+      const face = c.family ? fontStack(String(c.family)) : SANS;
+      const width = c.width ? Number(c.width) : measure(text, `${weight} ${size}px ${face}`) + 8;
       const left = align === "center" ? p.x - width / 2 : align === "right" ? p.x - width : p.x;
       const top = c.top ? p.y : p.y - size * 0.68;
       const clip = p.cx > 0 ? Math.max(0, p.cx - left) : 0;
@@ -242,9 +249,23 @@ export function ElView({ e, p: raw, t, mb, accent, panel, panelP, zHand }: { e: 
       const cps = tl && tp && tl.t > tp.t ? (tl.typed! - tp.typed!) / (tl.t - tp.t) : 60;
       const typed = p.typed < 1e5 ? p.typed + (tl && t > tl.t ? (t - tl.t) * Math.max(20, cps) : 0) : undefined;
       const byWord = c.mode === "words";
+      const ink = look?.plate ? "#fafafa" : color;
+      const fx = textFxCss(look, ink);
+      const plate: CSSProperties = look?.plate ? { background: "rgb(10 10 12 / 0.58)", boxShadow: "0 0 0 0.32em rgb(10 10 12 / 0.58)", borderRadius: "0.32em" } : {};
       body = (
-        <div style={{ ...base, left, top, width, transformOrigin: align === "center" ? "50% 50%" : align === "right" ? "100% 50%" : "0 50%", transform: `scale(${p.s}) rotate(${p.rot}deg)`, fontFamily: SANS, fontSize: size, fontWeight: weight, letterSpacing: size > 40 ? "-0.025em" : "-0.01em", lineHeight: c.top ? 1.36 : 1.3, color, textAlign: align as CSSProperties["textAlign"], whiteSpace: c.width ? "normal" : "nowrap", clipPath: clip ? `inset(-20% -10% -20% ${clip}px)` : undefined, ...(byWord ? {} : wipe(p.reveal)) }}>
-          {typed !== undefined ? <Stream text={text} n={typed} tail={String(c.tail ?? accent)} /> : byWord ? <ByWord text={text} k={p.reveal} from={Number(c.accentFrom ?? 1e9)} accent={hexMix(String(c.accent ?? accent), WHITE, 0.25)} /> : text}
+        <div style={{ ...base, ...plate, left, top, width, transformOrigin: align === "center" ? "50% 50%" : align === "right" ? "100% 50%" : "0 50%", transform: `scale(${p.s}) rotate(${p.rot}deg)`, fontFamily: face, fontSize: size, fontWeight: weight, letterSpacing: c.family ? `${setOf(String(c.family)).tracking}em` : size > 40 ? "-0.025em" : "-0.01em", lineHeight: c.top ? 1.36 : 1.3, color: ink, textAlign: align as CSSProperties["textAlign"], whiteSpace: c.width ? "normal" : "nowrap", clipPath: clip ? `inset(-20% -10% -20% ${clip}px)` : undefined, ...(byWord ? {} : wipe(p.reveal)) }}>
+          {look ? (
+            // its own look on the words themselves, inside the plate (a plate never takes the look's fill)
+            <span className={fx.className || undefined} style={{ display: "inline-block", ...fx.style }}>
+              {typed !== undefined ? <Stream text={text} n={typed} tail={String(c.tail ?? accent)} /> : byWord ? <ByWord text={text} k={p.reveal} from={Number(c.accentFrom ?? 1e9)} accent={hexMix(String(c.accent ?? accent), WHITE, 0.25)} /> : text}
+            </span>
+          ) : typed !== undefined ? (
+            <Stream text={text} n={typed} tail={String(c.tail ?? accent)} />
+          ) : byWord ? (
+            <ByWord text={text} k={p.reveal} from={Number(c.accentFrom ?? 1e9)} accent={hexMix(String(c.accent ?? accent), WHITE, 0.25)} />
+          ) : (
+            text
+          )}
         </div>
       );
       break;

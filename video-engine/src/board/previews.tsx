@@ -6,7 +6,9 @@ import type { CSSProperties } from "react"
 import { AnimSample } from "../studio/Kit"
 import type { TextAnim } from "../studio/textanim"
 import type { SceneFx } from "../studio/fx"
-import { fxOf, type AmountParams, type DriftParams, type Effect, type FillParams, type FocusParams, type OutParams, type Params, type ScaleParams, type StrokeParams, type WordsParams } from "./effects"
+import { textFxCss } from "../studio/textfx"
+import { TextFxDefs } from "../studio/TextFxDefs"
+import { fxOf, lookOf, type AmountParams, type DriftParams, type Effect, type FillParams, type FocusParams, type OutParams, type Params, type ScaleParams, type StrokeParams, type WordsParams } from "./effects"
 
 /** a look on a picture: CSS filters close to the grade, the bloom as a glow */
 export function lookCss(fx: SceneFx): CSSProperties {
@@ -30,7 +32,26 @@ const SAMPLE = "Launch day"
 
 export function EffectPreview({ e, params, text = SAMPLE, big, still }: { e: Effect; params?: Params; text?: string; big?: boolean; still?: boolean }) {
   const p = params ?? e.params
-  const size = big ? 24 : 16
+  const size = big ? 30 : 16
+  // a title's look (textfx.ts), drawn the way the engine draws it, in the panel's ink
+  const look = lookOf(e, p)
+  if (look) {
+    const css = textFxCss(look, "var(--fxp-ink)")
+    return (
+      <>
+        <TextFxDefs />
+        <span className={`fxp-word fxp-look-word ${look.fps ? "fxp-steps" : ""} ${still ? "fxp-still" : ""} ${css.className}`} style={{ fontSize: size, ...css.style, ...(look.fps ? ({ "--fx-steps": Math.max(2, Math.round(look.fps * 0.9)) } as CSSProperties) : {}) }}>
+          {text}
+        </span>
+      </>
+    )
+  }
+  if (e.soon)
+    return (
+      <span className="fxp-word fxp-soon" style={{ fontSize: size }}>
+        <e.icon size={big ? 28 : 18} aria-hidden />
+      </span>
+    )
   const word = (cls = "", style: CSSProperties = {}, body: React.ReactNode = text) => (
     <span className={`fxp-word ${still ? "fxp-still" : ""} ${cls}`} style={{ fontSize: size, ...style }}>
       {body}
@@ -48,12 +69,8 @@ export function EffectPreview({ e, params, text = SAMPLE, big, still }: { e: Eff
     }
     case "stroke":
       return word("", { color: "transparent", WebkitTextStroke: `1.2px ${(p as StrokeParams).color || "currentColor"}` })
-    case "plate":
-      return word("", { padding: "5px 10px", borderRadius: 7, background: "rgb(0 0 0 / 0.6)", color: "#fff" })
     case "blur":
       return word("", { filter: `blur(${((p as AmountParams).amount * 2.2).toFixed(2)}px)` })
-    case "fade":
-      return word("", { opacity: (p as AmountParams).amount })
     case "animator":
       return <AnimSample anim={p as TextAnim} text={text} still={still} className="fxp-word" style={{ fontSize: size, fontWeight: 650, letterSpacing: "-0.03em" }} />
     case "typeon":

@@ -1,18 +1,19 @@
-// The infinite canvas: the board under a camera. Two fingers (or the wheel) move around it, a pinch (or Ctrl and the
-// wheel) zooms where you point, Space or the hand drags it. Frames are your videos, each in its own shape, playing
-// while you point at one (one at a time: a whole film drawn live is heavy) or while its play is pressed. Beside a
-// video, a strip of what an effect can be wired into: the whole video, then every title. Effects are nodes; drag
-// from a node's dot onto a title (or the other way) to wire it. Nothing on the board ever changes a video by being
-// looked at: a video changes only when you wire, unwire or tune an effect, or edit it.
-import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react"
-import { Pause, Play, TextT, FilmSlate, Sparkle } from "../icons"
+// The infinite canvas: your videos on one board under a camera. Two fingers (or the wheel) move around it, a pinch (or
+// Ctrl and the wheel) zooms where you point, Space or the hand drags it. Every video is an artboard in its own shape,
+// playing: the ones most in view play live (a few at a time: a whole film drawn live is heavy), the rest hold their
+// poster. Pick a video and it deals out its scenes under it, one card per scene, scene by scene, each its own still
+// (its live picture when you point at it or pick it). Nothing on the board ever changes a video by being looked at: a
+// video changes only when you link, unlink or tune an effect, or edit it.
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MutableRefObject } from "react"
 import { CompPoster } from "../FilmPoster"
-import { total, type Comp } from "../studio/comp"
+import { starts, total, sceneLabel, type Comp } from "../studio/comp"
 import { SIZES } from "../studio/config"
-import { catOf, effectOf, summary, type Category, type Params } from "./effects"
-import { EffectPreview } from "./previews"
-import { aspectOf, bounds, heightOf, keyOf, nodeIn, NODE_W, ROW_H, socketAt, sockets, STRIP_PAD, STRIP_W, type Board, type BoardFrame, type FxNode, type SocketKind, type View } from "./model"
-import { duplicate, link, move } from "./ops"
+import { direct } from "../studio/director"
+import { fillCss, isDark } from "../studio/look"
+import { aspectOf, bounds, flowAt, heightOf, sceneComps, type Board, type BoardFrame, type Link, type View } from "./model"
+import { SceneGraph, graphLayout } from "./SceneGraph"
+import { assetsOf, type Asset, type AssetChange } from "./assets"
+import { duplicate, move } from "./ops"
 import type { BoardStore } from "./store"
 
 export type Tool = "select" | "hand"
@@ -27,7 +28,8 @@ export type BoardHandle = {
   center: () => XY
   zoom: () => number
 }
-type Wiring = { from: { node: string } | { frame: string; key: string; kind: SocketKind }; at: XY }
+/** stills of a video at these moments, each told as it's ready (the engine's renderer) */
+export type Stills = (c: Comp, times: number[], ready?: (urls: (string | undefined)[]) => void, px?: number) => Promise<string[]>
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`
 const shapeName = (size: string) => SIZES.find((x) => x.id === size)?.name.replace(/ 4K$/, "") ?? size
@@ -35,28 +37,151 @@ const MIN_Z = 0.08
 const MAX_Z = 4
 const clampZ = (z: number) => Math.min(MAX_Z, Math.max(MIN_Z, z))
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches
+/** how many videos play at once on their own (the picked one and the one pointed at come on top) */
+const LIVE_CAP = 3
 
-/** a wire from a socket (on a strip's edge) to a node's input */
-export function curve(a: XY, b: XY) {
-  const dx = Math.max(56, Math.abs(b.x - a.x) * 0.45)
-  return `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`
+/** A scene, picked on the board: its id in a selection. */
+export const sceneSel = (frame: string, scene: string) => `scene:${frame}|${scene}`
+export const parseScene = (id: string): { frame: string; scene: string } | null => {
+  if (!id.startsWith("scene:")) return null
+  const [frame, scene] = id.slice(6).split("|")
+  return frame && scene ? { frame, scene } : null
 }
+
+/* ---------------- where a picked video's scenes sit ---------------- */
+
+const ROW_GAP = 64
+const CARD_GAP = 20
+/** Each scene's card under its video, left to right from its left edge: a row as tall as half the video (within
+    reason), every card in the video's shape. */
+export function sceneSlots(f: BoardFrame): { x: number; y: number; w: number; h: number }[] {
+  const h0 = heightOf(f)
+  const ar = aspectOf(f.comp)
+  const h = Math.round(Math.min(220, Math.max(96, h0 * 0.48)))
+  const w = Math.round(h * ar)
+  const y = f.y + h0 + ROW_GAP
+  return f.comp.scenes.map((_, i) => ({ x: f.x + i * (w + CARD_GAP), y, w, h }))
+}
+/** A video and its scenes' row (and the picked scene's parts), as one box. */
+export function unfoldedBox(f: BoardFrame, scene?: string | null) {
+  const s = sceneSlots(f)
+  const last = s[s.length - 1]
+  let box = { x: f.x, y: f.y - 28, w: Math.max(f.w, last ? last.x + last.w - f.x : f.w), h: (last ? last.y + last.h : f.y + heightOf(f)) - f.y + 28 }
+  const i = scene ? f.comp.scenes.findIndex((x) => x.id === scene) : -1
+  if (i >= 0) {
+    const nodes = [...graphLayout(s[i], assetsOf(f.comp, scene!), s[i].w / s[i].h).values()]
+    for (const r of nodes) {
+      const x0 = Math.min(box.x, r.x)
+      const y1 = Math.max(box.y + box.h, r.y + r.h)
+      const x1 = Math.max(box.x + box.w, r.x + r.w)
+      box = { x: x0, y: box.y, w: x1 - x0, h: y1 - box.y }
+    }
+  }
+  return box
+}
+/** Just the picked scene and its parts. */
+export function sceneBox(f: BoardFrame, scene: string) {
+  const i = f.comp.scenes.findIndex((x) => x.id === scene)
+  if (i < 0) return null
+  const card = sceneSlots(f)[i]
+  let box = { x: card.x, y: card.y - 24, w: card.w, h: card.h + 24 }
+  for (const r of graphLayout(card, assetsOf(f.comp, scene), card.w / card.h).values()) {
+    const x0 = Math.min(box.x, r.x)
+    const x1 = Math.max(box.x + box.w, r.x + r.w)
+    box = { x: x0, y: box.y, w: x1 - x0, h: Math.max(box.y + box.h, r.y + r.h) - box.y }
+  }
+  return box
+}
+
+/** a scene's ground, while its still is on its way: its own colour, or a generated film's ground */
+function groundOf(c: Comp, i: number, accent?: string): string {
+  const s = c.scenes[i]
+  const o = s && flowAt(c, s)
+  const g = o?.f.scenes[o.j]?.ground as { tone?: string } | undefined
+  if (g?.tone) return g.tone === "dark" ? "#0e0e10" : g.tone === "light" ? "#ececee" : g.tone === "white" ? "#ffffff" : g.tone === "image" ? "#1b1b1e" : `radial-gradient(120% 120% at 30% 20%, ${o!.f.accent ?? accent ?? "#3d6bff"}, #0e0e10)`
+  return fillCss(s?.look?.fill ?? direct(c)[i]?.fill ?? c.fill)
+}
+
+/** a video's scene stills, rendered once per version of it (a newer version cancels the older one's render); a video's
+    last stills stay up while its new version's are on their way */
+const STILLS = new WeakMap<Comp, { urls: (string | undefined)[]; p: Promise<void>; subs: Set<() => void> }>()
+const LAST = new Map<string, (string | undefined)[]>()
+function useStills(frame: string, c: Comp, make: Stills | undefined, on: boolean) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!on || !make) return
+    let hit = STILLS.get(c)
+    if (!hit) {
+      const at = starts(c)
+      const times = c.scenes.map((s, i) => Math.min(total(c) - 0.04, at[i] + Math.min(s.duration - 0.05, Math.max(0.6, s.duration * 0.62))))
+      const entry = { urls: [] as (string | undefined)[], p: Promise.resolve(), subs: new Set<() => void>() }
+      const tell = (u: (string | undefined)[]) => {
+        entry.urls = u
+        if (u.length === c.scenes.length && u.every(Boolean)) LAST.set(frame, u)
+        entry.subs.forEach((f) => f())
+      }
+      // a moment, so passing over videos doesn't ask for a render of each
+      entry.p = new Promise<void>((ok) => setTimeout(ok, 450)).then(() =>
+        make(c, times, tell, 420).then(tell, () => {
+          // the renderer isn't running, or a newer version took its place: asked again next time
+          STILLS.delete(c)
+        }),
+      )
+      STILLS.set(c, (hit = entry))
+    }
+    const f = () => tick((n) => n + 1)
+    hit.subs.add(f)
+    f()
+    return () => void hit!.subs.delete(f)
+  }, [c, make, on, frame])
+  const now = STILLS.get(c)?.urls ?? []
+  const last = LAST.get(frame) ?? []
+  return c.scenes.map((_, i) => now[i] ?? last[i])
+}
+
+/* ---------------- the board ---------------- */
 
 type Props = {
   store: BoardStore
   sel: Set<string>
   setSel: (s: Set<string>) => void
   tool: Tool
+  /** the video open in the editor */
   active?: string
-  /** an effect being dragged in from the library (its kind): every strip opens, the titles it fits light up */
-  dragFx: Category | null
+  /** the picked video: it plays */
+  unfold: string | null
+  /** the video whose scenes are out of their stack (the picked one, until it's clicked again) */
+  fanned: string | null
+  /** the picked scene of it: its parts come out as nodes */
+  scene: string | null
+  /** every video in view plays (a few at a time) */
+  playAll: boolean
+  /** videos held still (the dock's play) */
+  held: Set<string>
+  /** what floats over the board's edges (the panels), kept out of what fits */
+  insets: { l: number; r: number; b: number }
   product: string
   accent?: string
   still: string
   linkFor: (c: Comp) => Promise<string>
-  onOpen: (id: string) => void
-  /** something dropped from the library or from the Finder, at a place on the board, maybe onto a title or a video */
-  onDrop: (e: DragEvent, at: XY, over: { frame?: string; socket?: string }) => void
+  stills?: Stills
+  /** the videos playing live, by id: the timeline reads their time */
+  players: MutableRefObject<Map<string, HTMLIFrameElement>>
+  /** a link being dragged from a layer, or an effect from the menu: videos and scenes take it */
+  linking: boolean
+  /** a picked video clicked again: its scenes go back into their stack, or out again */
+  onToggleFan: (id: string) => void
+  /** a scene's part changed on its node */
+  onAsset: (frame: string, scene: string, key: string, ch: AssetChange) => void
+  /** a picture to replace (the media panel opens to pick one) */
+  onReplace: (frame: string, scene: string, a: Asset) => void
+  onUnlink: (l: Link) => void
+  /** a face being tried in the font picker, on one title's part */
+  fontPreview: { id: string; family: string } | null
+  /** the font picker, opened for a title's part, under what opened it */
+  onFont: (id: string, anchor: DOMRect, value: string) => void
+  /** something dropped from the dock or from the Finder, at a place on the board, maybe onto a video or a scene */
+  onDrop: (e: DragEvent, at: XY, over: { frame?: string; scene?: string }) => void
   onZoom: (z: number) => void
   say: (s: string) => void
 }
@@ -71,14 +196,14 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
   const [spaceOn, setSpaceOn] = useState(false)
   const [hover, setHover] = useState<string | null>(null)
   const [hot, setHot] = useState<string | null>(null)
-  const [pinned, setPinned] = useState<string | null>(null)
-  const [wiring, setWiring] = useState<Wiring | null>(null)
+  const [inView, setInView] = useState<string[]>([])
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
-  const [dropKey, setDropKey] = useState<string | null>(null)
   const [files, setFiles] = useState(false)
   const [panning, setPanning] = useState(false)
   const onZoom = useRef(p.onZoom)
   onZoom.current = p.onZoom
+  const insetRef = useRef(p.insets)
+  insetRef.current = p.insets
 
   /* ---------- the camera ---------- */
   const paint = useCallback(() => {
@@ -92,6 +217,27 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
     host.current?.style.setProperty("--gx", `${c.x}px`)
     host.current?.style.setProperty("--gy", `${c.y}px`)
   }, [])
+  // which videos are in view, biggest on screen first (they're the ones that play), once the camera settles
+  const framesRef = useRef(board.frames)
+  framesRef.current = board.frames
+  const look = useCallback(() => {
+    const r = host.current?.getBoundingClientRect()
+    if (!r) return
+    const c = cam.current
+    const seen = framesRef.current
+      .map((f) => {
+        const x0 = Math.max(insetRef.current.l, f.x * c.z + c.x)
+        const y0 = Math.max(0, f.y * c.z + c.y)
+        const x1 = Math.min(r.width - insetRef.current.r, (f.x + f.w) * c.z + c.x)
+        const y1 = Math.min(r.height - insetRef.current.b * 0.5, (f.y + heightOf(f)) * c.z + c.y)
+        return { id: f.id, a: x1 > x0 && y1 > y0 && f.w * c.z > 90 ? (x1 - x0) * (y1 - y0) : 0 }
+      })
+      .filter((x) => x.a > 0)
+      .sort((a, b) => b.a - a.a)
+      .map((x) => x.id)
+    setInView((v) => (v.join() === seen.join() ? v : seen))
+  }, [])
+  const lookT = useRef(0)
   // where the camera is, kept with the board a moment after it stops (never as a step back)
   const keepCam = useRef(0)
   const moved = useCallback(() => {
@@ -99,9 +245,25 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
     onZoom.current(cam.current.z)
     clearTimeout(keepCam.current)
     keepCam.current = window.setTimeout(() => store.set((b) => ({ ...b, view: { ...cam.current } }), { quiet: true }), 400)
-  }, [paint, store])
+    clearTimeout(lookT.current)
+    lookT.current = window.setTimeout(look, 260)
+  }, [paint, store, look])
   useLayoutEffect(paint, [paint])
-  useEffect(() => () => clearTimeout(keepCam.current), [])
+  useEffect(() => {
+    look()
+  }, [board.frames, look])
+  useEffect(
+    () => () => {
+      clearTimeout(keepCam.current)
+      clearTimeout(lookT.current)
+    },
+    [],
+  )
+  useEffect(() => {
+    const ro = new ResizeObserver(() => look())
+    if (host.current) ro.observe(host.current)
+    return () => ro.disconnect()
+  }, [look])
 
   const toWorld = useCallback((cx: number, cy: number): XY => {
     const r = host.current!.getBoundingClientRect()
@@ -111,8 +273,9 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
   const zoomAround = useCallback(
     (k: number, cx?: number, cy?: number) => {
       const r = host.current!.getBoundingClientRect()
-      const px = cx ?? r.left + r.width / 2
-      const py = cy ?? r.top + r.height / 2
+      const ins = insetRef.current
+      const px = cx ?? r.left + ins.l + (r.width - ins.l - ins.r) / 2
+      const py = cy ?? r.top + (r.height - ins.b) / 2
       const c = cam.current
       const z = clampZ(c.z * k)
       const wx = (px - r.left - c.x) / c.z
@@ -134,7 +297,7 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
       }
       const t0 = performance.now()
       const step = (now: number) => {
-        const k = Math.min(1, (now - t0) / 260)
+        const k = Math.min(1, (now - t0) / 320)
         const e = 1 - (1 - k) ** 3
         cam.current = { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, z: from.z + (to.z - from.z) * e }
         paint()
@@ -145,13 +308,27 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
     },
     [moved, paint],
   )
+  /** a box on the board, as the camera should see it: a picked video comes with its scenes (and the picked scene's
+      parts); a scene alone, with its parts */
+  const boxFor = useCallback(
+    (ids?: Set<string>) => {
+      const now = store.now()
+      if (ids?.size === 1) {
+        const id = [...ids][0]
+        const sc = parseScene(id)
+        const fs = sc && now.frames.find((x) => x.id === sc.frame)
+        if (fs && sc) return sceneBox(fs, sc.scene)
+        const f = now.frames.find((x) => x.id === id)
+        if (f && f.id === p.fanned) return unfoldedBox(f, p.scene)
+      }
+      return bounds(now, ids)
+    },
+    [store, p.fanned, p.scene],
+  )
   const fitTries = useRef(0)
   const fit = useCallback(
     (ids?: Set<string>) => {
-      const now = store.now()
-      // a video comes with the effects wired into it
-      const with_ = ids && ids.size ? new Set([...ids, ...now.links.filter((l) => ids.has(l.to.frame)).map((l) => l.node)]) : undefined
-      const b = bounds(now, with_)
+      const b = boxFor(ids)
       const r = host.current?.getBoundingClientRect()
       if (!b || !r) return
       // the board isn't laid out yet (a window still opening, a panel still sizing): try again next frame
@@ -160,11 +337,35 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
         return
       }
       fitTries.current = 0
-      const pad = 72
-      const z = clampZ(Math.min((r.width - pad * 2) / b.w, (r.height - pad * 2) / b.h, ids?.size ? 1.4 : 1))
-      flyTo({ x: r.width / 2 - (b.x + b.w / 2) * z, y: r.height / 2 - (b.y + b.h / 2) * z, z })
+      const pad = 56
+      const ins = insetRef.current
+      const W = r.width - ins.l - ins.r
+      const H = r.height - ins.b
+      const z = clampZ(Math.min((W - pad * 2) / b.w, (H - pad * 2) / b.h, ids?.size ? 1.25 : 1))
+      flyTo({ x: ins.l + W / 2 - (b.x + b.w / 2) * z, y: H / 2 - (b.y + b.h / 2) * z, z })
     },
-    [flyTo, store],
+    [flyTo, boxFor],
+  )
+  const reveal = useCallback(
+    (ids: Set<string>) => {
+      const b = boxFor(ids)
+      const r = host.current?.getBoundingClientRect()
+      if (!b || !r) return
+      const c = cam.current
+      const pad = 32
+      const ins = insetRef.current
+      const L = ins.l
+      const R = r.width - ins.r
+      const H = r.height - ins.b
+      const sx = b.x * c.z + c.x
+      const sy = b.y * c.z + c.y
+      const sw = b.w * c.z
+      const sh = b.h * c.z
+      if (sx >= L + pad && sy >= pad && sx + sw <= R - pad && sy + sh <= H - pad) return
+      if (sw <= R - L - pad * 2 && sh <= H - pad * 2) flyTo({ x: Math.min(L + pad - b.x * c.z, Math.max(R - pad - (b.x + b.w) * c.z, c.x)), y: Math.min(pad - b.y * c.z, Math.max(H - pad - (b.y + b.h) * c.z, c.y)), z: c.z })
+      else fit(ids)
+    },
+    [boxFor, fit, flyTo],
   )
   useImperativeHandle(
     ref,
@@ -172,27 +373,15 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
       zoomBy: (k) => zoomAround(k),
       zoomTo: (z) => zoomAround(z / cam.current.z),
       fit,
-      reveal: (ids) => {
-        const b = bounds(store.now(), ids)
-        const r = host.current?.getBoundingClientRect()
-        if (!b || !r) return
-        const c = cam.current
-        const pad = 32
-        const sx = b.x * c.z + c.x
-        const sy = b.y * c.z + c.y
-        const sw = b.w * c.z
-        const sh = b.h * c.z
-        if (sx >= pad && sy >= pad && sx + sw <= r.width - pad && sy + sh <= r.height - pad) return
-        if (sw <= r.width - pad * 2 && sh <= r.height - pad * 2) flyTo({ x: r.width / 2 - (b.x + b.w / 2) * c.z, y: r.height / 2 - (b.y + b.h / 2) * c.z, z: c.z })
-        else fit(ids)
-      },
+      reveal,
       center: () => {
         const r = host.current!.getBoundingClientRect()
-        return toWorld(r.left + r.width / 2, r.top + r.height / 2)
+        const ins = insetRef.current
+        return toWorld(r.left + ins.l + (r.width - ins.l - ins.r) / 2, r.top + (r.height - ins.b) / 2)
       },
       zoom: () => cam.current.z,
     }),
-    [fit, flyTo, store, toWorld, zoomAround],
+    [fit, reveal, toWorld, zoomAround],
   )
   // the first time there's something on the board and nowhere saved to look, everything in view
   const fitted = useRef(false)
@@ -203,6 +392,29 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
     // a camera kept from a board too small to have seen anything (or never moved) is set again on what's there
     if ((v.x === 120 && v.y === 120 && v.z === 0.75) || v.z <= MIN_Z + 1e-6) requestAnimationFrame(() => fit())
   }, [board.frames.length, board.view, fit])
+
+  // a video's scenes, out of their stack, come into view with it (once they've started to move); a picked scene's
+  // parts with it, close enough to read and edit
+  useEffect(() => {
+    if (!p.fanned) return
+    const t = setTimeout(() => reveal(new Set([p.fanned!])), 140)
+    return () => clearTimeout(t)
+  }, [p.fanned]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!p.scene || !p.fanned) return
+    const f = store.now().frames.find((x) => x.id === p.fanned)
+    if (!f || !f.comp.scenes.some((s) => s.id === p.scene)) return
+    const id = sceneSel(f.id, p.scene)
+    const t = setTimeout(() => {
+      const r = host.current?.getBoundingClientRect()
+      const b = sceneBox(f, p.scene!)
+      if (!r || !b) return
+      // close enough to edit in place: zoom in to it when it's small on screen, else just bring it into view
+      if (cam.current.z < 0.95 || b.w * cam.current.z > r.width - insetRef.current.l - insetRef.current.r - 64) fit(new Set([id]))
+      else reveal(new Set([id]))
+    }, 180)
+    return () => clearTimeout(t)
+  }, [p.scene, p.fanned]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the wheel and the trackpad: two fingers move, a pinch (Ctrl) or Cmd and the wheel zoom where you point
   useEffect(() => {
@@ -261,20 +473,27 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
     }
   }, [])
 
-  /* ---------- pointing at a video plays it (after a moment, so passing over a row of them doesn't) ---------- */
+  /* ---------- what plays: the picked video, the one pointed at (after a moment), and the biggest few in view ---------- */
   useEffect(() => {
     if (!hover) return setHot(null)
     const t = setTimeout(() => setHot(hover), 380)
     return () => clearTimeout(t)
   }, [hover])
-  const live = pinned ?? (panning || wiring ? null : hot)
+  const live = useMemo(() => {
+    const s = new Set<string>()
+    if (reduced()) return s
+    if (p.unfold) s.add(p.unfold)
+    if (hot && !panning) s.add(hot)
+    if (p.playAll) for (const id of inView) if (s.size < LIVE_CAP + (p.unfold ? 1 : 0)) s.add(id)
+    return s
+  }, [p.unfold, hot, panning, p.playAll, inView])
 
   /* ---------- pressing, dragging ---------- */
-  const press = useRef<null | { kind: "move"; x: number; y: number; ids: Set<string>; base: Board; started: boolean } | { kind: "pan"; x: number; y: number } | { kind: "marquee"; x: number; y: number; add: Set<string> } | { kind: "wire" }>(null)
+  const press = useRef<null | { kind: "move"; x: number; y: number; ids: Set<string>; base: Board; started: boolean; again?: string } | { kind: "pan"; x: number; y: number } | { kind: "marquee"; x: number; y: number; add: Set<string> }>(null)
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button === 2) return
     const el = e.target as Element
-    if (el.closest("button, input, a, [data-noboard]")) return
+    if (el.closest("button, input, textarea, label, a, [data-noboard], [data-asset]")) return
     cancelAnimationFrame(glide.current)
     const handy = e.button === 1 || tool === "hand" || space.current
     host.current!.setPointerCapture(e.pointerId)
@@ -283,18 +502,10 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
       setPanning(true)
       return
     }
-    const nodeIn = el.closest<HTMLElement>("[data-node-in]")
-    const sock = el.closest<HTMLElement>("[data-socket]")
-    if (nodeIn || sock) {
-      const at = toWorld(e.clientX, e.clientY)
-      setWiring(nodeIn ? { from: { node: nodeIn.dataset.nodeIn! }, at } : { from: { frame: sock!.dataset.frame!, key: sock!.dataset.socket!, kind: sock!.dataset.kind as SocketKind }, at })
-      press.current = { kind: "wire" }
-      return
-    }
-    const wire = el.closest<SVGElement>("[data-link]")
-    if (wire) {
-      const id = wire.dataset.link!
-      setSel(e.shiftKey ? new Set([...sel, id]) : new Set([id]))
+    // a scene of the picked video: picked on its own (its video stays the one the panel shows)
+    const sc = el.closest<HTMLElement>("[data-scene]")
+    if (sc) {
+      setSel(new Set([sceneSel(sc.dataset.sceneOf!, sc.dataset.scene!)]))
       press.current = null
       return
     }
@@ -303,7 +514,7 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
       const id = item.dataset.item!
       let ids = sel
       if (e.shiftKey || e.metaKey) {
-        ids = new Set(sel)
+        ids = new Set([...sel].filter((x) => board.frames.some((f) => f.id === x)))
         if (ids.has(id)) ids.delete(id)
         else ids.add(id)
         setSel(ids)
@@ -311,7 +522,9 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
         ids = new Set([id])
         setSel(ids)
       }
-      const movable = new Set([...ids].filter((x) => board.frames.some((f) => f.id === x) || board.nodes.some((n) => n.id === x)))
+      // the picked video clicked again (not dragged): its scenes go back into their stack, or come out again
+      const again = !e.shiftKey && !e.metaKey && p.unfold === id && sel.has(id) ? id : undefined
+      const movable = new Set([...ids].filter((x) => board.frames.some((f) => f.id === x)))
       let base = board
       // Option-drag: copies, dragged (another video from this one)
       if (e.altKey && movable.size) {
@@ -323,12 +536,12 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
         press.current = { kind: "move", x: e.clientX, y: e.clientY, ids: copies, base, started: true }
         return
       }
-      press.current = { kind: "move", x: e.clientX, y: e.clientY, ids: movable, base, started: false }
+      press.current = { kind: "move", x: e.clientX, y: e.clientY, ids: movable, base, started: false, again }
       return
     }
     // the empty board: a box that picks what it touches
     const r = host.current!.getBoundingClientRect()
-    press.current = { kind: "marquee", x: e.clientX - r.left, y: e.clientY - r.top, add: e.shiftKey ? new Set(sel) : new Set() }
+    press.current = { kind: "marquee", x: e.clientX - r.left, y: e.clientY - r.top, add: e.shiftKey ? new Set([...sel].filter((x) => board.frames.some((f) => f.id === x))) : new Set() }
     if (!e.shiftKey) setSel(new Set())
   }
   const onPointerMove = (e: React.PointerEvent) => {
@@ -340,11 +553,6 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
       pr.x = e.clientX
       pr.y = e.clientY
       moved()
-      return
-    }
-    if (pr.kind === "wire") {
-      const at = toWorld(e.clientX, e.clientY)
-      setWiring((w) => (w ? { ...w, at } : w))
       return
     }
     if (pr.kind === "move") {
@@ -368,88 +576,50 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
     const hit = (x0: number, y0: number, w: number, h: number) => x0 < wb.x + wb.w && x0 + w > wb.x && y0 < wb.y + wb.h && y0 + h > wb.y
     const ids = new Set(pr.add)
     for (const f of board.frames) if (hit(f.x, f.y, f.w, heightOf(f))) ids.add(f.id)
-    for (const n of board.nodes) if (hit(n.x, n.y, NODE_W, 120)) ids.add(n.id)
     setSel(ids)
   }
-  const onPointerUp = (e: React.PointerEvent) => {
+  const onPointerUp = () => {
     const pr = press.current
     press.current = null
     setMarquee(null)
     if (pr?.kind === "pan") setPanning(false)
-    if (pr?.kind === "wire" && wiring) {
-      const el = document.elementFromPoint(e.clientX, e.clientY)
-      const nodeIn = el?.closest<HTMLElement>("[data-node-in]")
-      const sock = el?.closest<HTMLElement>("[data-socket]")
-      const from = wiring.from
-      setWiring(null)
-      let nodeId: string | null = null
-      let target: { frame: string; key: string } | null = null
-      if ("node" in from && sock) {
-        nodeId = from.node
-        target = { frame: sock.dataset.frame!, key: sock.dataset.socket! }
-      } else if (!("node" in from) && nodeIn) {
-        nodeId = nodeIn.dataset.nodeIn!
-        target = { frame: from.frame, key: from.key }
-      }
-      if (!nodeId || !target) return
-      const f = board.frames.find((x) => x.id === target!.frame)
-      const s = f && sockets(f).find((x) => x.key === target!.key)
-      const n = board.nodes.find((x) => x.id === nodeId)
-      const e2 = n && effectOf(n.fx)
-      if (!s || !e2) return
-      if (catOf(e2.cat).accepts !== s.target.kind) return p.say(`${catOf(e2.cat).name} goes into ${catOf(e2.cat).accepts === "video" ? "a whole video" : catOf(e2.cat).accepts === "words" ? "a generated film's words" : "a title"}`)
-      store.set((b) => link(b, nodeId!, s.target))
-      p.say(`${e2.name} is on “${s.label}”`)
-    }
+    if (pr?.kind === "move" && !pr.started && pr.again) p.onToggleFan(pr.again)
   }
 
-  /* ---------- dropping from the library, or from the Finder ---------- */
+  /* ---------- dropping from the dock, or from the Finder ---------- */
   const ours = (e: DragEvent) => [...e.dataTransfer.types].some((t) => t.startsWith("application/x-engine-") || t === "Files")
   const onDragOver = (e: DragEvent) => {
     if (!ours(e)) return
     e.preventDefault()
     e.dataTransfer.dropEffect = "copy"
     if ([...e.dataTransfer.types].includes("Files")) setFiles(true)
-    const row = (document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest<HTMLElement>("[data-socket]")
-    const k = row ? `${row.dataset.frame}|${row.dataset.socket}` : null
-    setDropKey((d) => (d === k ? d : k))
   }
   const onDrop = (e: DragEvent) => {
     setFiles(false)
-    setDropKey(null)
     if (!ours(e)) return
     e.preventDefault()
     const el = document.elementFromPoint(e.clientX, e.clientY) as Element | null
-    const row = el?.closest<HTMLElement>("[data-socket]")
+    const sc = el?.closest<HTMLElement>("[data-scene]")
     const frame = el?.closest<HTMLElement>("[data-frame]")
-    p.onDrop(e, toWorld(e.clientX, e.clientY), { frame: row?.dataset.frame ?? frame?.dataset.frame, socket: row?.dataset.socket })
+    p.onDrop(e, toWorld(e.clientX, e.clientY), { frame: sc?.dataset.sceneOf ?? frame?.dataset.frame, scene: sc?.dataset.scene })
   }
 
-  /* ---------- what's drawn ---------- */
-  const frames = useMemo(() => new Map(board.frames.map((f) => [f.id, f])), [board.frames])
-  const nodes = useMemo(() => new Map(board.nodes.map((n) => [n.id, n])), [board.nodes])
-  // per frame: its sockets' wires' colours, by socket
-  const wired = useMemo(() => {
-    const m = new Map<string, Map<string, string[]>>()
-    for (const l of board.links) {
-      const n = nodes.get(l.node)
-      const e = n && effectOf(n.fx)
-      if (!e) continue
-      const byKey = m.get(l.to.frame) ?? new Map<string, string[]>()
-      const k = keyOf(l.to)
-      byKey.set(k, [...(byKey.get(k) ?? []), catOf(e.cat).color])
-      m.set(l.to.frame, byKey)
-    }
-    return m
-  }, [board.links, nodes])
-  const accept: SocketKind | null = p.dragFx ? catOf(p.dragFx).accepts : wiring && "node" in wiring.from ? (() => {
-    const n = nodes.get((wiring.from as { node: string }).node)
-    const e = n && effectOf(n.fx)
-    return e ? catOf(e.cat).accepts : null
-  })() : null
-  const wiringFromSocket = wiring && !("node" in wiring.from) ? (wiring.from as { kind: SocketKind }).kind : null
+  /* ---------- the picked video's scenes: dealt out under it, folded back into it when it's unpicked ---------- */
+  const [folds, setFolds] = useState<{ id: string; out: boolean }[]>([])
+  useEffect(() => {
+    setFolds((prev) => {
+      const next = prev.map((x) => ({ ...x, out: x.id !== p.fanned }))
+      if (p.fanned && !prev.some((x) => x.id === p.fanned && !x.out)) return [...next.filter((x) => x.id !== p.fanned), { id: p.fanned, out: false }]
+      return next
+    })
+  }, [p.fanned])
+  useEffect(() => {
+    if (!folds.some((x) => x.out)) return
+    const t = setTimeout(() => setFolds((prev) => prev.filter((x) => !x.out)), 620)
+    return () => clearTimeout(t)
+  }, [folds])
 
-  // leaving a video for its strip (across the gap between them) keeps it pointed at for a moment
+  // leaving a video for its scenes (across the gap between them) keeps it pointed at for a moment
   const leave = useRef(0)
   const onHover = useCallback((id: string | null) => {
     clearTimeout(leave.current)
@@ -457,32 +627,13 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
     else leave.current = window.setTimeout(() => setHover(null), 220)
   }, [])
   useEffect(() => () => clearTimeout(leave.current), [])
-  const onPlay = useCallback((id: string) => setPinned((x) => (x === id ? null : id)), [])
 
-  const wires = board.links.flatMap((l) => {
-    const n = nodes.get(l.node)
-    const f = frames.get(l.to.frame)
-    const e = n && effectOf(n.fx)
-    const a = f && socketAt(f, keyOf(l.to))
-    if (!n || !a || !e) return []
-    return [{ id: l.id, d: curve(a, nodeIn(n)), color: catOf(e.cat).color }]
-  })
-  let temp: string | null = null
-  if (wiring) {
-    if ("node" in wiring.from) {
-      const n = nodes.get(wiring.from.node)
-      if (n) temp = curve(wiring.at, nodeIn(n))
-    } else {
-      const f = frames.get(wiring.from.frame)
-      const a = f && socketAt(f, wiring.from.key)
-      if (a) temp = curve(a, wiring.at)
-    }
-  }
-
+  const frames = useMemo(() => new Map(board.frames.map((f) => [f.id, f])), [board.frames])
   return (
     <div
       ref={host}
-      className={`bd-host ${tool === "hand" || spaceOn ? "bd-hand" : ""} ${panning ? "bd-panning" : ""} ${wiring ? "bd-wiring" : ""}`}
+      className={`bd-host ${tool === "hand" || spaceOn ? "bd-hand" : ""} ${panning ? "bd-panning" : ""}`}
+      data-linking={p.linking || undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -491,65 +642,117 @@ export const BoardView = forwardRef<BoardHandle, Props>(function BoardView(p, re
       onDragLeave={(e) => {
         if (e.currentTarget.contains(e.relatedTarget as Node)) return
         setFiles(false)
-        setDropKey(null)
       }}
       onDrop={onDrop}
-      // a double-click on a video opens it on its timeline (the board holds the pointer while it's pressed, so the
-      // double-click lands here: what's under it says which video)
+      // a double-click brings what's under it close: a scene with its parts, a video with its scenes (the board holds
+      // the pointer while it's pressed, so the double-click lands here: what's under it says which)
       onDoubleClick={(e) => {
-        const f = (document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest<HTMLElement>(".bd-frame")
-        if (f?.dataset.frame && !(e.target as Element).closest("button")) p.onOpen(f.dataset.frame)
+        const under = document.elementFromPoint(e.clientX, e.clientY) as Element | null
+        if (under?.closest("[data-asset], [data-noboard], button, input, textarea")) return
+        const sc = under?.closest<HTMLElement>("[data-scene]")
+        if (sc?.dataset.sceneOf && sc.dataset.scene) return fit(new Set([sceneSel(sc.dataset.sceneOf, sc.dataset.scene)]))
+        const f = under?.closest<HTMLElement>(".bd-frame")
+        if (f?.dataset.frame) fit(new Set([f.dataset.frame]))
       }}
       role="application"
-      aria-label="Canvas: your videos and their effects"
+      aria-label="Canvas: your videos"
     >
       <div ref={world} className="bd-world">
-        <svg className="bd-wires" width="1" height="1" aria-hidden>
-          {wires.map((w) => (
-            <g key={w.id}>
-              <path className="bd-wire-hit" data-link={w.id} d={w.d} />
-              <path className="bd-wire" d={w.d} style={{ stroke: w.color }} data-sel={sel.has(w.id) || undefined} />
-            </g>
-          ))}
-          {temp && <path className="bd-wire bd-wire-temp" d={temp} />}
-        </svg>
-        {board.frames.map((f) => (
-          <FrameCard key={f.id} f={f} selected={sel.has(f.id)} active={p.active === f.id} live={live === f.id} playing={pinned === f.id} product={p.product} accent={p.accent} still={p.still} linkFor={p.linkFor} onHover={onHover} onPlay={onPlay} />
-        ))}
-        {board.frames.map((f) => {
-          const links = wired.get(f.id)
-          const show = sel.has(f.id) || hover === f.id || !!p.dragFx || !!wiring || !!links
-          if (!show) return null
-          return <Strip key={`s${f.id}`} f={f} links={links} accept={accept} from={wiringFromSocket} drop={dropKey?.startsWith(`${f.id}|`) ? dropKey.slice(f.id.length + 1) : null} onHover={onHover} />
+        {folds.map((x) => {
+          const f = frames.get(x.id)
+          return f ? <SceneRow key={x.id} f={f} out={x.out} scene={x.out ? null : p.scene} accent={p.accent} linkFor={p.linkFor} stills={p.stills} /> : null
         })}
-        {board.nodes.map((n) => (
-          <NodeCard key={n.id} n={n} params={n.params as Params} selected={sel.has(n.id)} wired={board.links.filter((l) => l.node === n.id).length} target={!!wiringFromSocket} />
+        {board.frames.map((f) => (
+          <FrameCard key={f.id} f={f} selected={sel.has(f.id)} picked={p.unfold === f.id} fanned={folds.some((x) => x.id === f.id && !x.out)} active={p.active === f.id} live={live.has(f.id)} held={p.held.has(f.id)} product={p.product} accent={p.accent} still={p.still} linkFor={p.linkFor} players={p.players} onHover={onHover} />
         ))}
+        {(() => {
+          const f = p.fanned ? frames.get(p.fanned) : undefined
+          const i = f && p.scene ? f.comp.scenes.findIndex((s) => s.id === p.scene) : -1
+          if (!f || i < 0) return null
+          return <PickedScene key={`${f.id}-${p.scene}`} board={board} f={f} scene={p.scene!} index={i} sel={sel} accent={p.accent} stills={p.stills} preview={p.fontPreview} onPick={(id) => setSel(new Set([id]))} onChange={(key, ch) => p.onAsset(f.id, p.scene!, key, ch)} onReplace={(a) => p.onReplace(f.id, p.scene!, a)} onUnlink={p.onUnlink} onFont={p.onFont} />
+        })()}
       </div>
       {marquee && <div className="bd-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
       {files && (
         <div className="bd-files" aria-hidden>
-          <span>Drop to put each picture or video on the canvas as a video of its own</span>
-        </div>
-      )}
-      {!board.frames.length && !board.nodes.length && (
-        <div className="bd-empty">
-          <p className="bd-empty-t">Your canvas</p>
-          <p className="bd-empty-s">Drag a template here from the left, or drop a picture or a video from your Mac.</p>
+          <span>Drop to add</span>
         </div>
       )}
     </div>
   )
 })
 
+/* ---------------- the picked scene's parts ---------------- */
+
+/** the picked scene's parts, with what they're shown on: the scene's ground and its still */
+function PickedScene({ board, f, scene, index, sel, accent, stills, preview, onPick, onChange, onReplace, onUnlink, onFont }: { board: Board; f: BoardFrame; scene: string; index: number; sel: Set<string>; accent?: string; stills?: Stills; preview: { id: string; family: string } | null; onPick: (id: string) => void; onChange: (key: string, ch: AssetChange) => void; onReplace: (a: Asset) => void; onUnlink: (l: Link) => void; onFont: (id: string, anchor: DOMRect, value: string) => void }) {
+  const urls = useStills(f.id, f.comp, stills, true)
+  const s = f.comp.scenes[index]
+  const o = s && flowAt(f.comp, s)
+  const tone = (o?.f.scenes[o.j]?.ground as { tone?: string } | undefined)?.tone
+  const dark = tone ? tone !== "light" && tone !== "white" : isDark(s?.look?.fill ?? direct(f.comp)[index]?.fill ?? f.comp.fill ?? "")
+  return <SceneGraph board={board} f={f} scene={scene} index={index} card={sceneSlots(f)[index]} ground={groundOf(f.comp, index, accent)} dark={dark} still={urls[index]} sel={sel} preview={preview} onPick={onPick} onChange={onChange} onReplace={onReplace} onUnlink={onUnlink} onFont={onFont} />
+}
+
+/* ---------------- a live picture ---------------- */
+
+/** A video playing (the web player): a new version loads behind the one on screen and takes its place once it's ready,
+    so an edit never flashes back to the poster. `held`: told to hold still. */
+function LivePlayer({ link, title, held, onFrame, delay = 650 }: { link: string | null; title: string; held?: boolean; onFrame?: (el: HTMLIFrameElement | null) => void; delay?: number }) {
+  const [list, setList] = useState<string[]>([])
+  const [ready, setReady] = useState<string | null>(null)
+  const els = useRef(new Map<string, HTMLIFrameElement>())
+  useEffect(() => {
+    if (!link) {
+      setList([])
+      setReady(null)
+      return
+    }
+    setList((l) => (l.includes(link) ? l : [...l.filter((x) => x === ready), link]))
+  }, [link]) // eslint-disable-line react-hooks/exhaustive-deps
+  const current = ready && list.includes(ready) ? ready : null
+  const onFrameRef = useRef(onFrame)
+  onFrameRef.current = onFrame
+  useEffect(() => {
+    onFrameRef.current?.(current ? (els.current.get(current) ?? null) : null)
+  }, [current])
+  useEffect(() => () => onFrameRef.current?.(null), [])
+  useEffect(() => {
+    if (current) els.current.get(current)?.contentWindow?.postMessage({ engineFilm: "play", on: !held }, location.origin)
+  }, [held, current])
+  return (
+    <>
+      {list.map((l) => (
+        <iframe
+          key={l}
+          ref={(el) => {
+            if (el) els.current.set(l, el)
+            else els.current.delete(l)
+          }}
+          src={l}
+          title={title}
+          tabIndex={-1}
+          aria-hidden
+          onLoad={() =>
+            setTimeout(() => {
+              setReady(l)
+              setList((x) => (x.includes(l) ? x.slice(x.indexOf(l)) : x))
+            }, delay)
+          }
+          data-ready={l === ready || undefined}
+        />
+      ))}
+    </>
+  )
+}
+
 /* ---------------- a video ---------------- */
 
-const FrameCard = memo(function FrameCard({ f, selected, active, live, playing, product, accent, still, linkFor, onHover, onPlay }: { f: BoardFrame; selected: boolean; active: boolean; live: boolean; playing: boolean; product: string; accent?: string; still: string; linkFor: (c: Comp) => Promise<string>; onHover: (id: string | null) => void; onPlay: (id: string) => void }) {
+const FrameCard = memo(function FrameCard({ f, selected, picked, fanned, active, live, held, product, accent, still, linkFor, players, onHover }: { f: BoardFrame; selected: boolean; picked: boolean; fanned: boolean; active: boolean; live: boolean; held: boolean; product: string; accent?: string; still: string; linkFor: (c: Comp) => Promise<string>; players: MutableRefObject<Map<string, HTMLIFrameElement>>; onHover: (id: string | null) => void }) {
   const ar = aspectOf(f.comp)
   const [link, setLink] = useState<string | null>(null)
-  const [ready, setReady] = useState<string | null>(null)
   useEffect(() => {
-    if (!live) return
+    if (!live) return setLink(null)
     let on = true
     linkFor(f.comp).then(
       (l) => on && setLink(l),
@@ -559,89 +762,135 @@ const FrameCard = memo(function FrameCard({ f, selected, active, live, playing, 
       on = false
     }
   }, [live, f.comp, linkFor])
-  const show = live && !!link && !reduced()
+  // the picture playing now, for the timeline to read its time
+  const onFrame = useCallback(
+    (el: HTMLIFrameElement | null) => {
+      if (el) players.current.set(f.id, el)
+      else players.current.delete(f.id)
+    },
+    [f.id, players],
+  )
   return (
-    <div
-      className="bd-frame"
-      data-item={f.id}
-      data-frame={f.id}
-      aria-selected={selected}
-      aria-label={`${f.name}, a video`}
-      style={{ left: f.x, top: f.y, width: f.w, height: f.w / ar }}
-      onPointerEnter={() => onHover(f.id)}
-      onPointerLeave={() => onHover(null)}
-    >
+    <div className="bd-frame" data-item={f.id} data-frame={f.id} aria-selected={selected} data-picked={picked || undefined} data-fanned={fanned || undefined} aria-label={`${f.name}, a video${f.comp.scenes.length > 1 ? `, ${f.comp.scenes.length} scenes` : ""}`} style={{ left: f.x, top: f.y, width: f.w, height: f.w / ar }} onPointerEnter={() => onHover(f.id)} onPointerLeave={() => onHover(null)}>
+      {/* its scenes, stacked behind it like a deck (they come out of it when it's picked) */}
+      {f.comp.scenes.length > 1 && (
+        <div className="bd-deck" aria-hidden>
+          {f.comp.scenes.length > 2 && <i />}
+          <i />
+        </div>
+      )}
       <div className="bd-label">
         <span className="bd-label-n">{f.name}</span>
         <span className="bd-label-m">
           {clock(total(f.comp))} · {shapeName(f.comp.size)}
         </span>
-        {active && <span className="bd-label-on">Open</span>}
       </div>
       <div className="bd-shot">
         <CompPoster bare comp={f.comp} product={product} accent={accent} still={still} />
-        {show && <iframe key={link} src={link!} title={`${f.name}, playing`} tabIndex={-1} aria-hidden onLoad={() => setTimeout(() => setReady(link), 650)} data-ready={ready === link || undefined} />}
+        <LivePlayer link={live ? link : null} title={`${f.name}, playing`} held={held} onFrame={onFrame} />
       </div>
-      <button type="button" className="bd-play" data-on={playing || undefined} aria-label={playing ? `Stop ${f.name}` : `Play ${f.name}`} onClick={() => onPlay(f.id)}>
-        {playing ? <Pause size={12} weight="fill" /> : <Play size={12} weight="fill" />}
-      </button>
     </div>
   )
 })
 
-/* ---------------- what an effect can be wired into, beside a video ---------------- */
+/* ---------------- a picked video's scenes, scene by scene ---------------- */
 
-const Strip = memo(function Strip({ f, links, accept, from, drop, onHover }: { f: BoardFrame; links?: Map<string, string[]>; accept: SocketKind | null; from: SocketKind | null; drop: string | null; onHover: (id: string | null) => void }) {
-  const list = sockets(f)
+function SceneRow({ f, out, scene, accent, linkFor, stills }: { f: BoardFrame; out: boolean; scene: string | null; accent?: string; linkFor: (c: Comp) => Promise<string>; stills?: Stills }) {
+  const slots = sceneSlots(f)
+  const h0 = heightOf(f)
+  const urls = useStills(f.id, f.comp, stills, !out)
+  const subs = sceneComps(f.comp)
+  // dealt out: each card starts on the video (scaled to it) and flies to its place, one after another
+  const [phase, setPhase] = useState<"from" | "in" | "out">("from")
+  useLayoutEffect(() => {
+    if (out) return setPhase("out")
+    setPhase("from")
+    let b = 0
+    const a = requestAnimationFrame(() => (b = requestAnimationFrame(() => setPhase("in"))))
+    return () => {
+      cancelAnimationFrame(a)
+      cancelAnimationFrame(b)
+    }
+  }, [out])
+  const [hover, setHover] = useState<string | null>(null)
+  const [hot, setHot] = useState<string | null>(null)
+  useEffect(() => {
+    if (!hover) return setHot(null)
+    const t = setTimeout(() => setHot(hover), 300)
+    return () => clearTimeout(t)
+  }, [hover])
+  const lens = f.comp.scenes.map((s) => s.duration)
   return (
-    <div className="bd-strip" style={{ left: f.x + f.w + 16, top: f.y, width: STRIP_W, paddingBlock: STRIP_PAD }} onPointerEnter={() => onHover(f.id)} onPointerLeave={() => onHover(null)}>
-      {list.map((s) => {
-        const colors = links?.get(s.key) ?? []
-        const ok = accept ? accept === s.target.kind : undefined
+    <div className="bd-scenes" aria-label={`${f.name}, scene by scene`} data-out={out || undefined}>
+      <div className="bd-scenes-rail" style={{ left: f.x, top: f.y + h0 + 14, width: Math.max(0, slots[slots.length - 1].x + slots[slots.length - 1].w - f.x), "--n": slots.length } as CSSProperties} data-phase={phase} />
+      {f.comp.scenes.map((s, i) => {
+        const r = slots[i]
+        const k = f.w / r.w
+        // from the deck behind the video: a little below and right of it, each turned a touch
+        const d = Math.min(14, 6 + i * 2)
+        const from = `translate(${(f.x + d - r.x).toFixed(1)}px, ${(f.y + d - r.y).toFixed(1)}px) scale(${k.toFixed(4)}) rotate(${i % 2 ? 1.6 : -1.4}deg)`
         return (
-          <div key={s.key} className="bd-row" data-socket={s.key} data-frame={f.id} data-kind={s.target.kind} data-ok={ok} data-drop={drop === s.key || undefined} data-dim={from ? true : undefined} style={{ height: ROW_H }} title={`${s.label} · ${s.sub}`}>
-            <span className="bd-row-g" aria-hidden>
-              {s.target.kind === "video" ? <FilmSlate size={13} /> : s.target.kind === "words" ? <Sparkle size={13} /> : <TextT size={13} />}
-            </span>
-            <span className="bd-row-t">{s.label}</span>
-            <span className="bd-row-s">{s.target.kind === "video" ? s.sub : s.scene + 1}</span>
-            {colors.length > 0 && (
-              <span className="bd-row-dots" aria-hidden>
-                {colors.slice(0, 4).map((c, i) => (
-                  <i key={i} style={{ background: c }} />
-                ))}
-              </span>
-            )}
-            <span className="bd-sock" aria-hidden style={colors[0] ? ({ "--k": colors[0] } as CSSProperties) : undefined} />
-          </div>
+          <SceneCard
+            key={s.id}
+            frame={f.id}
+            id={s.id}
+            i={i}
+            n={slots.length}
+            name={sceneLabel(s.name) || `Scene ${i + 1}`}
+            len={lens[i]}
+            r={r}
+            from={from}
+            phase={phase}
+            picked={scene === s.id}
+            ground={groundOf(f.comp, i, accent)}
+            still={urls[i]}
+            live={!out && phase === "in" && !reduced() && (hot === s.id || scene === s.id)}
+            sub={subs[i]}
+            linkFor={linkFor}
+            onHover={setHover}
+          />
         )
       })}
     </div>
   )
-})
+}
 
-/* ---------------- an effect ---------------- */
-
-const NodeCard = memo(function NodeCard({ n, params, selected, wired, target }: { n: FxNode; params: Params; selected: boolean; wired: number; /** a wire is being drawn from a title: every node can take it */ target: boolean }) {
-  // its preview moves only while it's pointed at or picked: a board of effects never animates on its own
-  const [hot, setHot] = useState(false)
-  const e = effectOf(n.fx)
-  if (!e) return null
-  const cat = catOf(e.cat)
+const SceneCard = memo(function SceneCard({ frame, id, i, n, name, len, r, from, phase, picked, ground, still, live, sub, linkFor, onHover }: { frame: string; id: string; i: number; n: number; name: string; len: number; r: { x: number; y: number; w: number; h: number }; from: string; phase: "from" | "in" | "out"; picked: boolean; ground: string; still?: string; live: boolean; sub: Comp; linkFor: (c: Comp) => Promise<string>; onHover: (id: string | null) => void }) {
+  const [link, setLink] = useState<string | null>(null)
+  const [shown, setShown] = useState<string | null>(null)
+  useEffect(() => {
+    if (!live) return setLink(null)
+    let on = true
+    linkFor(sub).then(
+      (l) => on && setLink(l),
+      () => on && setLink(null),
+    )
+    return () => {
+      on = false
+    }
+  }, [live, sub, linkFor])
   return (
-    <div className="bd-node" data-item={n.id} data-node={n.id} data-hot={hot || selected || undefined} aria-selected={selected} aria-label={`${e.name}, ${cat.name}`} style={{ left: n.x, top: n.y, width: NODE_W, "--k": cat.color } as CSSProperties} onPointerEnter={() => setHot(true)} onPointerLeave={() => setHot(false)}>
-      <span className="bd-node-in" data-node-in={n.id} data-target={target || undefined} title="Drag from here onto a title to wire it" />
-      <div className="bd-node-head">
-        <i aria-hidden />
-        <span className="bd-node-n">{e.name}</span>
-        <span className="bd-node-c">{cat.name}</span>
+    <div
+      className="bd-scene"
+      data-scene={id}
+      data-scene-of={frame}
+      data-phase={phase}
+      aria-selected={picked}
+      aria-label={`Scene ${i + 1}: ${name}`}
+      style={{ left: r.x, top: r.y, width: r.w, height: r.h, "--from": from, "--i": i, "--n": n } as CSSProperties}
+      onPointerEnter={() => onHover(id)}
+      onPointerLeave={() => onHover(null)}
+    >
+      <div className="bd-scene-label">
+        <span className="bd-scene-i">{i + 1}</span>
+        <span className="bd-scene-n">{name}</span>
+        <span className="bd-scene-m">{len.toFixed(1)} s</span>
       </div>
-      <div className="bd-node-shot">
-        <EffectPreview e={e} params={params} still={!hot && !selected} />
-      </div>
-      <div className="bd-node-foot">
-        <span className="truncate">{summary(e.cat, params)}</span>
-        <span className="bd-node-w">{wired ? `${wired} wired` : "not wired"}</span>
+      <div className="bd-scene-shot" style={{ background: ground }}>
+        {/* the still shown last stays under the new one until it has loaded */}
+        {shown && shown !== still && <img key={shown} src={shown} alt="" draggable={false} data-shown />}
+        {still && <img key={still} src={still} alt="" draggable={false} decoding="async" data-shown={shown === still || undefined} onLoad={() => setShown(still)} />}
+        <LivePlayer link={live ? link : null} title={`Scene ${i + 1}, playing`} delay={500} />
       </div>
     </div>
   )

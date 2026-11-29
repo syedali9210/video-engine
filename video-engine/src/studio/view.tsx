@@ -20,6 +20,9 @@ import { StudioScene } from "./scene"
 import { velocity, type ShotMotion } from "./cuts"
 import { pieces, playPieces } from "./Kit"
 import { TEXT_ANIM } from "./textanim"
+import { steppedTime, textFxCss } from "./textfx"
+import { TextFxDefs } from "./TextFxDefs"
+import { ensureFont, fontStack, setOf } from "./fonts"
 import { ScreenShell } from "./shell"
 
 /** One live frame: an animation, its values, and on a built screen its box. */
@@ -843,7 +846,8 @@ const SceneView = forwardRef<
           const t0 = local - auto
           n++
           if (moving(l)) {
-            const m = motionOf(l, local, auto, l.box.w * size.w)
+            // a title whose frame rate is lowered moves in steps (its look, textfx.ts)
+            const m = motionOf(l, l.kind === "text" ? steppedTime(local, l.fx) : local, auto, l.box.w * size.w)
             box.style.opacity = String(m.opacity)
             box.style.transform = m.transform
             box.style.filter = m.filter
@@ -968,7 +972,17 @@ const SceneView = forwardRef<
       const mono = l.font === "mono"
       const serif = l.font === "serif"
       const ink = textColor(l.color)
-      const body = textBody({ ...l, text: fillText(l.text) })
+      const words = textBody({ ...l, text: fillText(l.text) })
+      // its own look (textfx.ts) on the words themselves, inside any plate or frame (a plate never takes the look's fill)
+      const look = textFxCss(l.fx, l.plate && !l.color ? "#fafafa" : ink)
+      const body =
+        look.className || Object.keys(look.style).length ? (
+          <span className={look.className} style={{ display: "inline-block", ...look.style }}>
+            {words}
+          </span>
+        ) : (
+          words
+        )
       // a frame or a plate hugs the words (the title's own alignment places it in its box)
       const held =
         l.boxed || l.plate ? (
@@ -995,15 +1009,15 @@ const SceneView = forwardRef<
             fontWeight: l.weight,
             fontStyle: l.italic ? "italic" : undefined,
             textAlign: l.align,
-            lineHeight: display ? 0.92 : mono ? 1.3 : serif ? 1 : 1.04,
+            lineHeight: l.family && !mono ? setOf(l.family).line : display ? 0.92 : mono ? 1.3 : serif ? 1 : 1.04,
             // through a variable, so a title animation's tracking can widen it from where it rests
-            ["--ls" as string]: l.tracking != null ? `${l.tracking}em` : display ? "-0.05em" : mono ? "0.16em" : serif ? "-0.02em" : "-0.035em",
+            ["--ls" as string]: l.tracking != null ? `${l.tracking}em` : l.family && !mono ? `${setOf(l.family).tracking}em` : display ? "-0.05em" : mono ? "0.16em" : serif ? "-0.02em" : "-0.035em",
             letterSpacing: "var(--ls)",
             textTransform: mono || l.caps ? "uppercase" : undefined,
             // hollow: its colour only on its edges
             color: l.outline ? "transparent" : l.plate && !l.color ? "#fafafa" : ink,
             WebkitTextStroke: l.outline ? `max(1px, 0.028em) ${ink}` : undefined,
-            fontFamily: display ? FAMILY.display(brand) : mono ? FAMILY.mono(brand) : serif ? FAMILY.serif() : FAMILY.text(brand),
+            fontFamily: l.family ? fontStack(l.family) : display ? FAMILY.display(brand) : mono ? FAMILY.mono(brand) : serif ? FAMILY.serif() : FAMILY.text(brand),
             // a face without the weight asked for shows its nearest, never a smeared fake bold
             fontSynthesisWeight: "none",
           }}
@@ -1164,6 +1178,11 @@ const CompositionViewBase = forwardRef<
       )
     }
   }, [fonts.join("|")]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the library faces its titles are set in (fonts.ts), once each; an export waits for them (data-fonts)
+  const faces = [...new Set(comp.scenes.flatMap((s) => s.layers.flatMap((l) => (l.kind === "text" && l.family ? [l.family] : []))))].join("|")
+  useEffect(() => {
+    for (const f of faces.split("|").filter(Boolean)) void ensureFont(f)
+  }, [faces])
 
   // every frame, by key: what it should show, and whether it has said it's ready to be told
   type Entry = { el: HTMLIFrameElement; spec?: FrameSpec; ready: boolean }
@@ -1445,6 +1464,7 @@ const CompositionViewBase = forwardRef<
         <div className="absolute left-0" style={{ opacity: 0, top: "-20%", height: "140%", width: "0.16cqw", background: "rgb(255 255 255 / 0.95)", boxShadow: "0 0 1.4cqw 0.3cqw rgb(255 255 255 / 0.4)", transformOrigin: "50% 50%" }} />
       </div>
       <HairlineDefs />
+      <TextFxDefs />
     </div>
   )
 })

@@ -165,3 +165,104 @@ deleted; two pieces of chrome moved.
 | **The editor's own bar** (`.editor-bar.two`: Home and the video's name as tabs, its shape, History, More, Claude, Export) | The app's bar carries the same tabs, and the editor's actions sit on its right while the editor is open. | The editor's actions are `exportBtn` in `src/App.tsx`, passed to `TitleBar` as `right`. The `.editor-bar` styles are still in `src/engine.css`. |
 | **"Use this template" replacing the video you had** (Home) | With every video on the canvas, a template is a new video, not a replacement. | Home's **Use this template** puts a new video on the canvas. In the editor, the **Templates** panel still replaces the video that's open (undoable), as before. |
 | **One video at a time** | The canvas keeps them all. | The editor edits the canvas's picked video; its steps back stay with each video while you move between them. |
+
+---
+
+## Round 43: the canvas like a motion tool (the Easey reference)
+
+The user sent a screen recording of Easey (a motion tool by ab.works and novra.design) and asked for the canvas to work
+like it: videos playing on a light grey canvas, a picked video shown scene by scene, its bottom panel (a dock of tools,
+AI and layers with their switches) with a timeline beside it behind a segmented switch, and the panel's properties.
+Nothing of the engine was deleted; the canvas's chrome moved into the bottom panel.
+
+| Removed | Why | Where it went / bring it back |
+| --- | --- | --- |
+| **The canvas's library** (the left panel: Videos, Effects, Media) | The board is full-bleed now, with one panel floating over its foot. | The dock: the film strip opens a new video (blank, the Artist, every template), the picture opens your media, the wand opens the effects menu; each grows out of the dock. `src/board/Library.tsx` is at `89ef4ec`. |
+| **The canvas's settings** (the right panel) | Properties sit beside the timeline, one switch away. | The timeline card's **Properties** side (`src/board/Properties.tsx`). The old panel is `src/board/Inspector.tsx` at `89ef4ec`. |
+| **Strips, nodes and wires on the board** (a title strip beside each video, effects as nodes, curves between them) | Effects are layers of their video now, the way a motion tool lists them. | The dock's layers: an effect is a row with a socket; drag from it onto a title (or onto a video or a scene on the board) to link; chips on both bars show the link. The node view is `src/board/BoardView.tsx` at `89ef4ec`. |
+| **A video's own ▶ on the board** | Videos play by themselves now. | The dock's ▶ holds or plays the picked video; ⟲ plays every video in view (or holds them). |
+| **Pick and hand in the app's bar** | The dock carries the tools. | Pick (V) is in the dock; the hand is H or Space. Zoom stays in the bar. |
+| **Plate and Fade in the effects menu** (only on the work-in-progress branch) | The menu follows the reference's sections; a plate is a title's own switch. | Plate is a title's mask switch (in its layer row and in Properties); a title's opacity is in the editor (Design). |
+
+---
+
+## Round 44: the canvas is the editor
+
+The user asked for every edit to happen on the canvas (no timeline screen of its own), the two bottom cards to become
+one panel with a tab switcher, Properties on the left and Claude on the right (aimed at whatever is picked), a scene's
+assets and components as nodes that edit the video, the scenes stacking and unstacking, livelier motion, and a Home
+laid out like Figma's.
+
+| Removed | Why | Where it went / bring it back |
+| --- | --- | --- |
+| **The video editor's own screen** (the open video's tab in the bar, "Edit on the timeline", Home's "Open the editor", the tablet layout) | Every video is edited on the canvas now. | The canvas: Properties, Claude, the timeline at the foot, a scene's parts as nodes. The editor's code is all still in `src/App.tsx` (`desk`, `space === "work"`): to bring it back, let `go("work")` set the place again, pass the open video's name to `TitleBar` as `video`, and drop `tabletShape && false` (as at `89ef4ec`). A phone-sized window still gets the phone layout. |
+| **The dock and the timeline as two cards** (round 43) | One panel along the foot, a tab switcher on top. | `src/board/Dock.tsx` (`BottomPanel`): Timeline, Effects, Media, New video. |
+| **Properties as the timeline's other side** | Properties are always on the left. | `src/board/Properties.tsx`, in `.cv-left`. |
+| **The menus growing out of the dock** (effects, a new video, media, the chat) | They're the foot's tabs, and Claude has the right side. | Effects, Media and New video tabs; `src/board/CanvasChat.tsx`. |
+| **Edit with AI** in the dock | Claude is always on the right. | The right panel (`]` folds it). |
+| **Home's "Continue editing"** | Home lists every video as a file, the open one ringed. | Home → Recents and Your videos. The old `Resume` is in `src/Home.tsx` at `89ef4ec`. |
+| **The font picker list** (search, recently used) | Four faces as tiles, each set in itself, are quicker to read. | Properties → Type. (The list was never committed; it took a search field and a "recently used" list kept in `localStorage`.) |
+| **Double-click to open the editor** | No editor screen. | Double-click comes close to a video or a scene instead. |
+
+## Round 45: thought through like a product designer (the Easey reference, again)
+
+The user asked for no repeated or vague information, the bottom panel made the way the reference makes it, a
+scene's parts shown as visuals you can change, a font picker as good as the reference's, and interaction motion.
+
+| Removed | Why | Where it went / bring it back |
+| --- | --- | --- |
+| **Shape (the aspect ratio tiles) in a video's Properties** | A video's shape is chosen with its template; re-framing it again from Properties repeated that choice. | `reframe(comp, size, LIBRARY, FOCUS)` from `src/studio/formats` still does it: add tiles of `SIZES` back to `VideoProps` in `src/board/Properties.tsx`. |
+| **"This video" in Properties** (Export it, Make another from it, Delete) | Each is already somewhere better: Export in the bar (⌘E), ⌘D, the Delete key. | Bring back as buttons calling `onExport`, `dup`, `remove` in `VideoProps`. |
+| **Properties with nothing picked** ("Your canvas", "Your videos", "Getting around") | Vague filler. The panel shows only while something is picked. | `NoneProps` in `src/board/Properties.tsx` before this round; `showLeft` in `Workspace.tsx` decides when the panel shows. |
+| **Help tips (i), one-line explanations, notes under fields, the words at a slider's ends** | Filler: what each control does shows when it's used. | None. |
+| **A scene's "What's in it" list and "Its place" (Earlier, Later)** | Its parts are on the canvas under it; the list repeated them. | Order: `moveScene` in `src/board/scenes.ts` (bring back two buttons in `SceneProps`). Delete stays (a quiet button, and the Delete key now takes a picked scene or layer out). |
+| **A scene's parts as form-like nodes** | The user wanted the visual of each part to change it. | Parts are drawn as themselves (`src/board/SceneGraph.tsx`): titles in their face and look over the scene's colours, pictures, shapes, the ground, the engine's picture, lists; picked, they're boxed with handles and what you'd change sits under them. |
+| **The bottom panel's tab bar** (Timeline, Effects, Media, New video), its resize grip and fold | The reference's foot is the dock and the timeline as one card; its menus grow up out of the dock. | `src/board/Dock.tsx`: the dock's tools open Effects, Media and Videos above it, a switcher on top. |
+| **The four face tiles** (Sans, Display, Serif, Mono) | The font picker replaces them (search, recently used with a tick, every face set in itself, tried on the title as you point). | `src/board/FontPicker.tsx`, faces in `src/studio/fonts.ts`. A title's role (`font`) still sets its habits (mono's caps). |
+| **Claude's empty state** (the orb, "Ask for a change in plain words", the paragraph), "nothing yet", the key's paragraph | Filler. | Suggestions sit over the box while the chat is empty; the key field says where the key is kept in its tooltip. |
+| **The empty canvas's words, the "Open" badge on a video's label, long toasts** | Filler, or said twice (a new title is picked, so no toast says so). | None. |
+| **Home's second lines under Blank video, Let the Artist direct, From a template, Import, and "Your launch videos"** | Filler. | `Create` in `src/Home.tsx` took a `line`. |
+| **Let the Artist direct in the new-video drawer** | It's the dock's Generate. | The dock. |
+
+## Round 46: an app shell, projects and drafts (the LinkedIn app-shell video, Figma, Cardboard)
+
+The user asked for the nav and open projects to work like an app shell (a sidebar toggle that never moves, dynamic
+tabs), a sidebar of only Search, Home, Recents and the workspace's All projects and Drafts (working like Figma's),
+hairline ways to start, cards that are the video itself, templates laid out like Cardboard's, and an app to click.
+
+| Removed | Why | Where it went / bring it back |
+| --- | --- | --- |
+| **The mark in the bar** (and its five-click party) | The bar starts with the sidebar toggle, the way an app shell does. | `LiveLogo` in `TitleBar.tsx` before this round. |
+| **The Canvas place (one canvas of every video)** | Every project has a canvas of its own, opened as a tab; Drafts is the canvas of videos in no project. | `scoped()` in `src/board/scope.ts`; render `CanvasWorkspace` with the whole `board` store to see every video on one canvas again. |
+| **Search, and the New video menu, in the bar** | Search is in Home's sidebar (⌘K still opens the palette); + starts a project; the ways to start are on Home. | `TitleBar.tsx` before this round (`newMenu` is still built in `App.tsx`). |
+| **Home's sidebar entries: Your videos, Templates, Canvas, Brand kit, the template types** | The sidebar is Search, Home, Recents, then All projects and Drafts. | Brand kit and Settings are in the workspace's menu (its name at the top); the types are the Templates section's filters. |
+| **Home's list view and shape filter** | Cards only; sorting stays. | `FileRow` and the shape `Pick` in `src/Home.tsx` before this round. |
+| **The blue ring on the open video, the grey box round every video** | The card is the video. | None. |
+| **Filled ways to start (tinted glyph squares)** | Drawn in hairlines. | `.hm-make` in `src/home.css` before this round. |
+| **Template rows scrolling sideways** | A filtered grid. | `Row` in `src/Home.tsx` before this round. |
+| **"Timeline Editor" in the desktop app's View menu** | The editor's screen left in round 44. | `electron/main.mjs`. |
+
+## Round 47 (2026-11-29): Home as a stage, Settings as a page
+
+- **The bar's Settings gear and its popover** (theme, tips, shortcuts): now Home's Settings page (you, at the foot of
+  the sidebar → Settings, or ⌘,). Bring back: the `side-me` Popover in `TitleBar.tsx` (scratchpad copy of round 46).
+- **The workspace row at the top of Home's sidebar** (product name + Brand kit/Settings menu): replaced by the profile
+  at the foot (Settings, Brand kit, Keyboard shortcuts).
+- **Home's four hairline create tiles and its Recent row**: the stage's chat box + hairline buttons under it (New
+  project, Import, Let the Artist direct, Templates); Recents is in the sidebar.
+- **The templates' type chips and grid**: a row per kind of film, sideways, with a filter menu (kind, shape) on the
+  right.
+- **The videos pages' sort menu (Last edited / Name / Length)**: Date | Size words + a Descending/Ascending menu.
+
+## Round 48 (2026-11-29): one design system, sections, a gooey drawer, Export as tiles
+
+- **The templates' sheet ("tray")**: the templates now scroll on the blurred painting itself (a tint comes up with the
+  scroll). Bring back: `.hm-tpl` background and radius (round 47 in `home.css`).
+- **The templates' filter menu (kind, shape)**: two sorts as words, Category | Ratio; Category sits in a box of its
+  own height that scrolls inside with fading edges.
+- **The drawer's Effects | Media | Videos switcher**: the dock's own buttons open and switch the drawer; it has a
+  title and ✕. Bring back: the `ft-seg` block in `Dock.tsx`.
+- **Pink for AI and the active layer, blue for picked chips and tools**: one warm accent (`--act`, tokens.css) for
+  primary buttons and AI's marks; picked controls are outlined in ink. Blue stays only for what's picked on the board.
+- **Every properties group drawn at once**: a rail of section marks, one open at a time (remembered).
+- **The Export popover by the button** (word tabs, switches, segmented controls): a centred dialog of tiles.
